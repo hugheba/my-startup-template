@@ -29,7 +29,7 @@ You can also switch at any time without the prompt: `Cmd/Ctrl+Shift+P` → **Typ
 
 > **Why not just turn the prompt off?** Setting `enablePromptUseWorkspaceTsdk` to `false` silences it, but it does not select the workspace version — it leaves the editor on VS Code's bundled copy permanently. That decouples the editor from the pin, which is the one thing this repo is built not to do. Silence and correctness point in opposite directions here.
 >
-> As of VS Code 1.132 the bundled TypeScript happens to be the **same version this repo pins**, so today the choice changes nothing observable. That is a coincidence with a short shelf life — VS Code updates on its own schedule and the pin moves on Renovate's — which is exactly why it is worth clicking once now rather than debugging the mismatch later.
+> As of VS Code 1.132 the bundled TypeScript happens to be the **same version this repo pins**, so today the choice changes nothing observable. That is a coincidence with a short shelf life — VS Code updates on its own schedule and the pin moves on Dependabot's — which is exactly why it is worth clicking once now rather than debugging the mismatch later.
 
 ---
 

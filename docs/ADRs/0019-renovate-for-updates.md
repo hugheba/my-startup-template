@@ -1,6 +1,6 @@
 # ADR-0019: Renovate for dependency updates
 
-- **Status:** Accepted — supersedes [0017](0017-dependabot-for-updates.md)
+- **Status:** Superseded by [0020](0020-dependabot-for-all-updates.md)
 - **Date:** 2026-08-04
 
 ## Context

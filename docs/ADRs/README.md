@@ -32,7 +32,8 @@ Records are **immutable once accepted**. A decision that changes gets a new reco
 | [0016](0016-vitest-colocated-tests.md)                 | Vitest, colocated, deliberately minimal                        | Accepted                   |
 | [0017](0017-dependabot-for-updates.md)                 | Dependabot for dependency updates                              | Superseded by **0019**     |
 | [0018](0018-one-secret-scanner-three-positions.md)     | One secret scanner, three positions                            | Accepted — supersedes 0010 |
-| [0019](0019-renovate-for-updates.md)                   | Renovate for dependency updates                                | Accepted — supersedes 0017 |
+| [0019](0019-renovate-for-updates.md)                   | Renovate for dependency updates                                | Superseded by **0020**     |
+| [0020](0020-dependabot-for-all-updates.md)             | Dependabot for all dependency updates                          | Accepted — supersedes 0019 |
 
 ## Adding a record
 

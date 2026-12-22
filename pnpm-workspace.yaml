@@ -35,7 +35,7 @@ nodeLinker: hoisted
 
 # Transitive advisory remediation. These are a snapshot, not a subscription: an
 # advisory range widens over time until a pinned version sits back inside it,
-# which is how four of these five came to be vulnerable while still looking
+# which is how four of the original five came to be vulnerable while still looking
 # pinned. Dependabot alerts caught three; the fourth surfaced only from running
 # `pnpm audit` by hand, because in CI that step is advisory-only and cannot fail
 # a build. Neither signal is one you get without going to look.
@@ -47,9 +47,6 @@ nodeLinker: hoisted
 # moved past it on its own.
 overrides:
   'postcss@<8.5.25': '8.5.25'
-  'sharp@<0.35.0': '0.35.0'
-  'fast-uri@<3.1.5': '3.1.5'
-  'brace-expansion@<1.1.18': '1.1.18'
   'brace-expansion@>=2.0.0 <5.0.9': '5.0.9'
 
 # Dependency lifecycle scripts are blocked by default and `strictDepBuilds`

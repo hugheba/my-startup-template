@@ -1,0 +1,69 @@
+# Routine dependency updates — see docs/ADRs/0020-dependabot-for-all-updates.md
+# for why, and for the list of pins no entry here can reach. Those are bumped by
+# hand.
+#
+# Weekly and grouped, to keep the number of PRs low: minor and patch updates
+# arrive as one PR per ecosystem. Security updates do not use this schedule or
+# these groups — they are a repository setting (docs/repository-setup.md §2).
+version: 2
+updates:
+  # One entry covers every workspace: they share the root pnpm-lock.yaml.
+  - package-ecosystem: npm
+    directory: '/'
+    schedule: { interval: weekly }
+    # Exact pins are a required check (`pnpm verify:deps`). `increase` replaces
+    # the version in place and never widens it to a range.
+    versioning-strategy: increase
+    groups:
+      minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+      # Majors get their own PR, except for packages that only work as a set.
+      next-react:
+        patterns: ['next', '@next/*', 'react', 'react-dom', '@types/react', '@types/react-dom']
+        update-types: [major]
+      tailwind:
+        patterns: ['tailwindcss', '@tailwindcss/*', 'tailwind-merge', 'prettier-plugin-tailwindcss']
+        update-types: [major]
+      commitlint:
+        patterns: ['@commitlint/*']
+        update-types: [major]
+    ignore:
+      # ESLint 10 removed context.getFilename(), which eslint-plugin-react
+      # still calls — it throws "contextOrFilename.getFilename is not a
+      # function" on any file containing a component. eslint-plugin-import and
+      # eslint-plugin-jsx-a11y also cap their peer range at ^9. Drop these two
+      # entries once all three ship ESLint 10 support.
+      - dependency-name: 'eslint'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@eslint/js'
+        update-types: ['version-update:semver-major']
+      # @types/node must track the Node major actually being run (24 — see
+      # engines, mise.toml and the workflows), not npm's latest. A newer major
+      # type-checks against APIs that do not exist at run time.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  # Updates the commit SHA and the version comment beside it together.
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ['*']
+
+  # scripts/pyproject.toml and scripts/uv.lock.
+  - package-ecosystem: uv
+    directory: '/scripts'
+    schedule: { interval: weekly }
+    versioning-strategy: increase
+    groups:
+      python:
+        patterns: ['*']
+
+  # Features in .devcontainer/devcontainer.json, with devcontainer-lock.json.
+  # DOCKER_IN_DOCKER_FEATURE_VERSION in .devcontainer/.env is a copy for human
+  # readers: update it by hand in the same PR.
+  - package-ecosystem: devcontainers
+    directory: '/'
+    schedule: { interval: weekly }

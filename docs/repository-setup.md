@@ -8,33 +8,23 @@ Nothing here is required to run the app or to open a PR. Each item says what sto
 
 ---
 
-## 1. `RENOVATE_TOKEN` — required for dependency updates
+## 1. Dependabot version updates — nothing to set up, except on a fork
 
-**Without it:** [`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs weekly, skips, and writes "No `RENOVATE_TOKEN` secret is set" to its job summary. No dependency PRs are ever opened. Nothing turns red.
+[`.github/dependabot.yml`](../.github/dependabot.yml) is a file, so it comes along with the template and needs no token. It opens grouped PRs weekly. [ADR-0020](ADRs/0020-dependabot-for-all-updates.md) lists the pins it cannot reach.
 
-Renovate is self-hosted from a workflow rather than installed as the GitHub App (see [ADR-0019](ADRs/0019-renovate-for-updates.md)), and the action does not accept `GITHUB_TOKEN` — a token minted by Actions cannot push a branch that triggers other workflows, so the PRs it opened would sit with no CI on them. It needs a real user token.
+- **On a fork**, GitHub keeps version updates off until you enable them: **Settings → Advanced Security → Dependabot version updates → Enable**. A repo made with "Use this template" is not a fork.
+- **Do not leave the PRs untouched.** If a Dependabot PR stays open for more than 90 days and nobody merges one, closes one or gives one an `@dependabot` command, GitHub pauses Dependabot — security PRs included. It puts a banner on the open PRs and on the settings page. Merging or closing one starts it again.
 
-1. Create a **classic** personal access token at [github.com/settings/tokens](https://github.com/settings/tokens) → _Generate new token (classic)_:
-   - **`repo`** — read the repo, push branches, open PRs, write the Dependency Dashboard issue.
-   - **`workflow`** — Renovate's `github-actions` manager edits `.github/workflows/*`, and GitHub rejects a push touching those files from a token without this scope. Omit it and every other manager works while Action bumps fail with `refusing to allow a Personal Access Token to create or update workflow`.
-   - Set an expiry you will actually notice. When it lapses, Renovate goes quiet in exactly the same way it does when the secret was never created.
-2. Add it at **Settings → Secrets and variables → Actions → New repository secret**, named `RENOVATE_TOKEN`.
-3. Run the workflow once by hand — **Actions → Renovate → Run workflow** — rather than waiting for Monday's cron. The first run opens the Dependency Dashboard issue and whatever PRs the backlog holds.
-
-> A fine-grained token also works, but needs Contents + Pull requests + Issues + Workflows read/write on this repo specifically, and has to be re-granted whenever the repo list changes. Classic is less to maintain for a single repo.
-
-**Forks and generated repos start with no token.** That is a real regression from Dependabot, which needed no configuration at all — and it is the price of a config that also works on a GitLab mirror. ADR-0019 records the trade.
+To see the last run or start one: **Insights → Dependency graph → Dependabot**.
 
 ---
 
-## 2. Dependabot — keep the alerts, drop the PRs
+## 2. Dependabot alerts and security updates
 
-`.github/dependabot.yml` is deleted; Renovate opens the version PRs now. Two things Dependabot did are **repository settings, not that file**, and they survive its deletion. Leave them on:
+**Without them:** nothing tells you that a dependency has a known vulnerability, and no PR fixes it. These two are repository settings, not part of `dependabot.yml`. Turn both on:
 
 - **Settings → Advanced Security → Dependabot alerts** — the vulnerability feed behind the Security tab. [`.github/workflows/security.yml`](../.github/workflows/security.yml) treats `pnpm audit` as advisory precisely because these alerts are the authoritative watcher.
-- **Dependabot security updates** — auto-PRs for a vulnerable transitive dep. Renovate handles routine bumps; this handles the urgent ones with GitHub's own advisory data.
-
-**One-time cleanup after the switch:** any Dependabot PRs still open are now orphaned — nothing will rebase or close them. Close them and delete their branches. Renovate will re-propose whatever is still outstanding on its next run, grouped its way.
+- **Dependabot security updates** — auto-PRs for a vulnerable dependency, as soon as an advisory lands rather than on the weekly schedule.
 
 ---
 
@@ -108,7 +98,7 @@ If you started public and are going private (or the reverse): **Settings → Gen
 
 There is no script for this — that is what makes it a document. But the observable end state is:
 
-- **Actions → Renovate**, run manually, ends green and opens an issue titled _Dependency Dashboard_.
+- **Insights → Dependency graph → Dependabot** lists four ecosystems, each with a recent check and no error.
 - A PR shows five required checks and cannot merge until they pass.
 - Pushing a commit containing a plausible AWS key is rejected by the remote, not just by your hook.
 - **Security** tab lists Dependabot alerts and CodeQL results.

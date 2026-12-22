@@ -80,11 +80,10 @@ apply() {
   # the ABSOLUTE, VERSION-PINNED binary path
   # (~/.local/share/mise/installs/github-zzet-gortex/<version>/gortex), not the
   # `gortex` shim that the gemini and opencode adapters use. So bumping
-  # GORTEX_VERSION in .devcontainer/.env — which Renovate does on its own —
-  # leaves every one of those hooks pointing at an install directory that no
-  # longer exists. A container rebuild re-runs this step and repairs them; an
-  # in-place `mise install` does not. Re-run this script by hand after a bump
-  # outside a rebuild.
+  # GORTEX_VERSION in .devcontainer/.env leaves every one of those hooks
+  # pointing at an install directory that no longer exists. A container
+  # rebuild re-runs this step and repairs them; an in-place `mise install` does
+  # not. Re-run this script by hand after a bump outside a rebuild.
 }
 
 check() {

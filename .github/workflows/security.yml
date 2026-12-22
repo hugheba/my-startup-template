@@ -206,8 +206,8 @@ jobs:
               echo '### ⚠️ `pnpm audit` found high-severity advisories'
               echo
               echo 'Advisory only — this step never fails the build. Transitive fixes'
-              echo 'go in `overrides` (pnpm-workspace.yaml). Renovate updates those, but'
-              echo 'only the target — bump the selector range with it, or the override'
+              echo 'go in `overrides` (pnpm-workspace.yaml). Dependabot does not update'
+              echo 'those: bump the target and its selector range together, or the override'
               echo 'matches nothing. See AGENTS.md > Security.'
               echo
               echo '```text'

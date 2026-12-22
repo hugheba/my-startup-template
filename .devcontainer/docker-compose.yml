@@ -81,7 +81,7 @@ services:
   # Postgres — the application database
   # ---------------------------------------------------------------------------
   db:
-    # Digest-pinned; the tag beside it is what Renovate reads. Both live in
+    # Digest-pinned; the tag beside it is for the reader. Both live in
     # .devcontainer/.env, and `pnpm verify:deps` fails the build if this ever
     # becomes a bare tag.
     image: postgres:${POSTGRES_IMAGE_TAG}@${POSTGRES_IMAGE_DIGEST}

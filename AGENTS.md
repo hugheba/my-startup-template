@@ -152,11 +152,12 @@ services:
 ```
 
 Prefer the variable form. Compose already auto-loads `.devcontainer/.env`, so the digest lands beside
-every other pin in the one manifest a reviewer reads, and Renovate can reach it there — an inline
-digest in a YAML file is a second place versions live.
+every other pin in the one manifest a reviewer reads — an inline digest in a YAML file is a second
+place versions live. The cost is that Dependabot cannot resolve the variable, so these digests are bumped
+by hand.
 
-Resolve a digest with `docker buildx imagetools inspect <image>:<tag>` and keep the tag as a trailing
-comment, exactly as workflow `uses:` refs do, so the automation can bump it later.
+Resolve a digest with `docker buildx imagetools inspect <image>:<tag>` and keep the tag beside it, so a
+reader can see which version it is.
 
 > The gate reports counts rather than a bare "passed" — currently `3 container image(s) across 1 compose file(s)`. That is deliberate. A gate over an empty set passes for the same reason a working one does, and the count is the only thing that tells those two states apart. It earned its keep before there was anything to check: the first version globbed `**/docker-compose*.yml`, which Node's `globSync` never descends into `.devcontainer/` for, and the printed `0 compose file(s)` is what exposed it.
 
@@ -168,7 +169,7 @@ comment, exactly as workflow `uses:` refs do, so the automation can bump it late
 
 **GitHub Actions used to be exempt from this rule, referenced by major tag. They are not anymore.** The old reasoning was that nothing an action produces ships to users. That was the wrong question: every action in these workflows executes arbitrary third-party code inside a checkout of this repo, holding a token. `@v4` is a tag, and a tag is a pointer the owner can move at any time — which is precisely the ref shape the `tj-actions/changed-files` compromise targeted, repointing tags at a malicious commit that dumped runner secrets into build logs. A 40-hex commit SHA is the only ref GitHub cannot repoint.
 
-The stated cost was unreadable diffs, and that part was real — so every pin keeps its version as a trailing comment (`@3d3c42e… # v7.0.1`). Renovate reads that comment: bumps still arrive as PRs and still say which version you are moving to. The gitleaks scanner image was already digest-pinned on this reasoning; it is now the rule rather than the exception.
+The stated cost was unreadable diffs, and that part was real — so every pin keeps its version as a trailing comment (`@3d3c42e… # v7.0.1`). Dependabot updates that comment together with the SHA: bumps still arrive as PRs and still say which version you are moving to. The gitleaks scanner image was already digest-pinned on this reasoning; it is now the rule rather than the exception.
 
 Two deliberate exemptions — these are policy, not oversights, so do not "fix" them:
 
@@ -230,7 +231,7 @@ Two more details that look like bugs if you meet them cold. Each tile carries **
 | Web UI                        | <http://localhost:8080> (Adminer, also a sidecar)         |
 | Data                          | Named volume `pgdata`; wipe with `docker compose down -v` |
 
-**Postgres major 17 tracks Supabase**, which is this template's recommended hosted path — their self-hosted default moved 15 → 17 in June 2026. Matching majors means the same SQL, extensions and dump/restore behaviour in both places. Bump it **by hand**, together with whatever Supabase runs: a Postgres major upgrade is a data migration, not a version bump, which is why that pin carries no Renovate annotation.
+**Postgres major 17 tracks Supabase**, which is this template's recommended hosted path — their self-hosted default moved 15 → 17 in June 2026. Matching majors means the same SQL, extensions and dump/restore behaviour in both places. Bump it **by hand**, together with whatever Supabase runs: a Postgres major upgrade is a data migration, not a version bump.
 
 **The database is named `postgres` on purpose.** A Supabase connection string ends in `/postgres`, so keeping the name locally means local and hosted differ only in host and password — same migrations, same dumps, same `DATABASE_URL` shape, no rename step. Do not rename it per environment; the environment is distinguished by the host, not by the database name.
 
@@ -369,9 +370,9 @@ git push origin main:refs/heads/deploy/stage main:refs/heads/deploy/prod
 
 - **CI** runs OWASP ZAP baseline DAST, `pnpm audit`, and CodeQL on every PR (see `.github/workflows/security.yml`). CodeQL also runs on every push to `main`, and is the only one that does — code scanning diffs a PR's alerts against the default branch's analysis, so that run is the baseline. The other three would only repeat on the merge commit what they already reported on the PR, so they carry `if: github.event_name != 'push'`. Those three are advisory — they report findings to the run summary and never fail the build, because a freshly-published advisory with no patch available should not block every PR in a template other people clone. `gitleaks` is the one blocking security job: a committed secret is already leaked and cannot be un-leaked by merging more slowly. (A Snyk step used to run here. It referenced `snyk/actions/node@master` — a moving branch, not even a tag — needed a `SNYK_TOKEN` this repo does not set, and was `continue-on-error`, so it was third-party code with repo access producing nothing. It was removed rather than pinned.)
 - **gitleaks** runs at three positions, all the same scanner: the pre-commit hook (staged index), GitHub push protection (server-side, on push), and CI (full commit history, **blocks the merge**). Each outer layer is strictly broader than the one inside it, so passing the hook says nothing about earlier commits on the branch — only the CI run is a statement about the branch. See [ADR-0018](docs/ADRs/0018-one-secret-scanner-three-positions.md).
-- **Renovate** opens grouped update PRs weekly — npm, GitHub Actions, pip, and the version pins in `.devcontainer/.env` — and regenerates `mise.lock` inside the PR branch so a toolchain bump arrives as one reviewable commit. It is self-hosted from `.github/workflows/renovate.yml` and **does nothing until a `RENOVATE_TOKEN` secret exists**; see [`docs/repository-setup.md`](docs/repository-setup.md) and [ADR-0019](docs/ADRs/0019-renovate-for-updates.md). A pin it does not own is visibly un-owned: every tracked key in `.devcontainer/.env` carries a `# renovate:` annotation, and the ones without carry the reason why (apt, GraalVM, the devcontainer feature).
-- **Dependabot alerts** (repo → Security) stay on and remain the authoritative vulnerability watcher — `pnpm audit` in CI reports the same database but does not gate. Renovate does update `overrides` in `pnpm-workspace.yaml`, which Dependabot could not, but **an override still needs its selector bumped along with its target**: the key is a range, so raising only the value leaves a selector that matches nothing and an override that enforces nothing. Not every rot raises an alert either — one of the four found in August 2026 was visible only to `pnpm audit` run by hand.
-- **GitHub Environments** gate `stage` and `prod` promotions behind required reviewers. They, branch protection, push protection, and the Renovate token are repository settings rather than files — all of them are written down in [`docs/repository-setup.md`](docs/repository-setup.md).
+- **Dependabot version updates** ([`.github/dependabot.yml`](.github/dependabot.yml)) open grouped PRs weekly for four ecosystems: npm, GitHub Actions, uv (`scripts/`), and dev container features. No token and no setup. **They do not reach every pin.** Bump these by hand: everything in `.devcontainer/.env` (with `mise lock`), `.nvmrc`, `scripts/.python-version`, `node-version` in the workflows, `packageManager`, `overrides`, `peerDependencies`, the MCP servers in `.mcp.json`, `npx` versions in scripts, and the gitleaks image in `security.yml`. A Dependabot PR that moves `react`, `eslint`, `prettier` or `tailwindcss` leaves the matching exact `peerDependencies` behind and no gate catches it — update them in the same PR. See [ADR-0020](docs/ADRs/0020-dependabot-for-all-updates.md).
+- **Dependabot alerts** (repo → Security) stay on and remain the authoritative vulnerability watcher — `pnpm audit` in CI reports the same database but does not gate. **When an alert names a package in `overrides` (`pnpm-workspace.yaml`), fix the override by hand** — Dependabot does not edit that block — and bump its selector along with its target: the key is a range, so raising only the value leaves a selector that matches nothing and an override that enforces nothing. Not every rot raises an alert either — one of the four found in August 2026 was visible only to `pnpm audit` run by hand.
+- **GitHub Environments** gate `stage` and `prod` promotions behind required reviewers. They, branch protection, push protection, and Dependabot alerts are repository settings rather than files — all of them are written down in [`docs/repository-setup.md`](docs/repository-setup.md).
 - **Every binary the dev container downloads is version-pinned and integrity-checked** — but not by hand, and not in the Dockerfile. `mise.lock` pins each tool to an exact release asset URL + SHA256 for every platform, and verifies SLSA provenance where the publisher signs it; the Dockerfile deliberately carries no `curl`/`tar`/`sha256sum` blocks, because hand-maintained per-arch hashes are what drift. A mismatch fails the install rather than silently fetching different bytes. **To bump:** edit `.devcontainer/.env`, run `mise lock -p linux-x64,linux-arm64,macos-arm64,macos-x64`, and commit both files together — CI fails the PR if `mise.lock` is out of sync with the declared versions.
 
 ## Code intelligence (Gortex)
@@ -407,7 +408,7 @@ create. Never document anything inside that file; it belongs here.
 
 **Its hooks hardcode the version-pinned binary**
 (`~/.local/share/mise/installs/github-zzet-gortex/<version>/gortex`) rather than the bare shim the other
-adapters use. Renovate owns `GORTEX_VERSION` in `.devcontainer/.env`, so a routine bump points all eight
+adapters use, so a routine `GORTEX_VERSION` bump in `.devcontainer/.env` points all eight
 hooks at a directory that no longer exists. **A container rebuild repairs them; an in-place
 `mise install` does not** — re-run `gortex install --agents claude-code` if a bump landed without a
 rebuild. Do **not** run `gortex upgrade --run`, which `gortex doctor` suggests: it re-installs the binary

@@ -1,0 +1,8 @@
+{
+  "name": "supabase-starter",
+  "private": true,
+  "description": "Not a workspace. apply.mjs copies these dependencies into the root package.json.",
+  "devDependencies": {
+    "supabase": "3.7.0"
+  }
+}

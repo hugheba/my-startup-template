@@ -1,0 +1,77 @@
+name: Supabase
+
+# In the template, this applies starters/supabase to the clean checkout first, so
+# the starter cannot stop working unseen. In a project that has applied it, the
+# starter is gone and the same job tests the project's own stack.
+#
+# Not a required check. No `paths:` filter, so that it can become one: a required
+# check that does not run blocks the pull request (see devcontainer.yml).
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SUPABASE_TELEMETRY_DISABLED: '1'
+
+jobs:
+  supabase:
+    name: Local Supabase stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Code from the pull request runs below, so the token must not stay in
+      # .git/config. The reason is at the top of ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Enable Corepack (reads packageManager from package.json)
+        run: corepack enable
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply the starter
+        if: hashFiles('starters/supabase/apply.mjs') != ''
+        run: |
+          node --test starters/supabase/apply.test.mjs
+          pnpm starter:supabase
+
+      - name: Only the app and the dashboard start with the dev container
+        run: |
+          services="$(docker compose -f .devcontainer/docker-compose.yml config --services | sort | xargs)"
+          echo "$services"
+          test "$services" = "app homepage"
+
+      - name: Repository checks
+        run: |
+          pnpm format:check
+          pnpm lint:md
+          pnpm verify:deps
+          pnpm verify:mise
+          pnpm verify:vscode
+          pnpm verify:dashboard
+          pnpm turbo run lint typecheck build test
+
+      - name: Start the stack
+        run: time pnpm supabase start
+
+      - name: Row level security tests
+        run: pnpm supabase test db
+
+      - name: Studio and the mail inbox answer
+        run: |
+          curl -fsSL --retry 10 --retry-all-errors -o /dev/null http://127.0.0.1:54323/
+          curl -fsS --retry 10 --retry-all-errors -o /dev/null http://127.0.0.1:54324/

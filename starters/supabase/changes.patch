@@ -1,0 +1,329 @@
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 212e3ff..336bc26 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -1,6 +1,6 @@
+ {
+   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+-  "disabledMcpjsonServers": ["supabase"],
++  "disabledMcpjsonServers": [],
+   "permissions": {
+     "allow": [
+       "Bash(pnpm:*)",
+diff --git a/.devcontainer/.env b/.devcontainer/.env
+index 2088cd5..5d1d4b8 100644
+--- a/.devcontainer/.env
++++ b/.devcontainer/.env
+@@ -41,7 +41,7 @@ PORT_BLOCK=200
+ # ---------------------------------------------------------------------------
+ # The Compose profiles that start with the stack. `postgres` is PostgreSQL and
+ # Adminer; leave the value empty to run without them. See AGENTS.md, "Database".
+-COMPOSE_PROFILES=postgres
++COMPOSE_PROFILES=
+ 
+ # ---------------------------------------------------------------------------
+ # Base image
+diff --git a/.devcontainer/devcontainer.json b/.devcontainer/devcontainer.json
+index d404e16..3cc315f 100644
+--- a/.devcontainer/devcontainer.json
++++ b/.devcontainer/devcontainer.json
+@@ -76,7 +76,9 @@
+   // (Codespaces separately pre-authenticates gh with its own token, so in
+   // practice neither is usually needed there.)
+   "remoteEnv": {
+-    "GH_TOKEN": "${localEnv:GH_TOKEN}"
++    "GH_TOKEN": "${localEnv:GH_TOKEN}",
++    // The Supabase CLI sends usage data unless this is set.
++    "SUPABASE_TELEMETRY_DISABLED": "1"
+   },
+   "postCreateCommand": "bash .devcontainer/scripts/devcontainer-phase.sh postcreate",
+   // poststart, not postcreate: the Gortex daemon does not survive a container
+@@ -121,19 +123,15 @@
+   // Only standard devcontainer.json fields are used. Extra keys here would work
+   // at runtime but leave a permanent schema warning in this file, so the
+   // generator derives everything else from docker-compose.yml.
+-  "forwardPorts": [3000, "db:5432", "adminer:8080", "homepage:8081"],
++  "forwardPorts": [3000, 54323, 54324, "homepage:8081"],
+   "portsAttributes": {
+     "3000": { "label": "Next.js dev server", "protocol": "http", "onAutoForward": "notify" },
+     // `silent` for the sidecars: they come up with the container on every
+     // start, so notifying would mean a toast per service every boot for things
+     // that are simply expected to be there. Port 3000 stays on `notify`
+     // because it appears only when you deliberately run `pnpm dev`.
+-    "db:5432": { "label": "PostgreSQL", "onAutoForward": "silent" },
+-    "adminer:8080": {
+-      "label": "Adminer (database UI)",
+-      "protocol": "http",
+-      "onAutoForward": "silent"
+-    },
++    "54323": { "label": "Supabase Studio", "protocol": "http", "onAutoForward": "silent" },
++    "54324": { "label": "Mail test inbox", "protocol": "http", "onAutoForward": "silent" },
+     "homepage:8081": {
+       "label": "Dev Services (dashboard)",
+       "protocol": "http",
+diff --git a/.devcontainer/docker-compose.yml b/.devcontainer/docker-compose.yml
+index e3913ab..8720dc7 100644
+--- a/.devcontainer/docker-compose.yml
++++ b/.devcontainer/docker-compose.yml
+@@ -70,6 +70,9 @@ services:
+     # does not forward ports, so this is the one route that works in both.
+     ports:
+       - '127.0.0.1:${PORT_BLOCK:-200}00:3000'
++      # Supabase runs in the inner Docker, so its ports are ports of `app`.
++      - '127.0.0.1:${PORT_BLOCK:-200}13:54324'
++      - '127.0.0.1:${PORT_BLOCK:-200}23:54323'
+ 
+     # GORTEX_TELEMETRY is deliberately NOT here — it is `ENV` in the Dockerfile.
+     # A compose value implies per-environment tunability and silently does not
+@@ -93,7 +96,7 @@ services:
+   # Postgres — the application database
+   # ---------------------------------------------------------------------------
+   db:
+-    # On by default: COMPOSE_PROFILES in .devcontainer/.env.
++    # Off: this project uses Supabase. COMPOSE_PROFILES in .devcontainer/.env.
+     profiles: [postgres]
+     # Digest-pinned; the tag beside it is for the reader. Both live in
+     # .devcontainer/.env, and `pnpm verify:deps` fails the build if this ever
+diff --git a/.devcontainer/homepage/services.extra.yaml b/.devcontainer/homepage/services.extra.yaml
+index 95174d0..ae2554b 100644
+--- a/.devcontainer/homepage/services.extra.yaml
++++ b/.devcontainer/homepage/services.extra.yaml
+@@ -5,7 +5,5 @@
+ # Use this for things that are not a forwarded port: connection strings, links
+ # to runbooks, anything with no health check to speak of.
+ - Reference:
+-    - Database connection:
+-        description: postgresql://postgres:postgres@db:5432/postgres
+-    - Adminer login:
+-        description: server `db` · user `postgres` · password `postgres`
++    - Supabase:
++        description: run `pnpm supabase start` in the dev container; `pnpm supabase status` prints the URLs and keys
+diff --git a/.devcontainer/homepage/services.yaml b/.devcontainer/homepage/services.yaml
+index acf6a97..f908763 100644
+--- a/.devcontainer/homepage/services.yaml
++++ b/.devcontainer/homepage/services.yaml
+@@ -11,12 +11,14 @@
+         href: http://localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}00
+         siteMonitor: http://app:3000
+         description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}00 — port 3000, process in the workspace container
+-    - PostgreSQL:
+-        description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}10 — port 5432, container `db`
+-    - Adminer (database UI):
+-        href: http://localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}11
+-        siteMonitor: http://adminer:8080
+-        description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}11 — port 8080, container `adminer`
++    - Supabase Studio:
++        href: http://localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}23
++        siteMonitor: http://app:54323
++        description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}23 — port 54323, process in the workspace container
++    - Mail test inbox:
++        href: http://localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}13
++        siteMonitor: http://app:54324
++        description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}13 — port 54324, process in the workspace container
+ 
+ # Hand-authored groups, appended verbatim by scripts/generate-dashboard.mjs.
+ # The generator owns only the `Services` group above, so nothing here is ever
+@@ -25,7 +27,5 @@
+ # Use this for things that are not a forwarded port: connection strings, links
+ # to runbooks, anything with no health check to speak of.
+ - Reference:
+-    - Database connection:
+-        description: postgresql://postgres:postgres@db:5432/postgres
+-    - Adminer login:
+-        description: server `db` · user `postgres` · password `postgres`
++    - Supabase:
++        description: run `pnpm supabase start` in the dev container; `pnpm supabase status` prints the URLs and keys
+diff --git a/.env.example b/.env.example
+index e1b49b4..4a1dacd 100644
+--- a/.env.example
++++ b/.env.example
+@@ -27,23 +27,10 @@
+ # Database
+ # ─────────────────────────────────────────────────────────────────────────────
+ #
+-# The dev container runs PostgreSQL as a sidecar (.devcontainer/docker-compose.yml).
+-# It is already up when your terminal opens — nothing to start by hand.
++# Supabase runs in the dev container: `pnpm supabase start`. The app uses the
++# Supabase API, so it needs no DATABASE_URL. A migration or SQL client in the dev
++# container connects to:
++#   postgresql://postgres:postgres@127.0.0.1:54322/postgres
+ #
+-# The value below is the LOCAL one and is safe to commit: the database is bound
+-# to 127.0.0.1, holds nothing real, and is rebuilt from migrations. Copy it into
+-# `.env` (gitignored) or leave it here; do NOT put a hosted credential in this
+-# file — that belongs in `.env.local`, which is gitignored.
+-#
+-# From INSIDE the dev container, the host is `db` — the compose service name.
+-# From your own machine (a GUI client on the host), it is `localhost:20010`.
+-# The first three digits are PORT_BLOCK in .devcontainer/.env.
+-#
+-# Why the path ends in `/postgres`: that is the database name, and it matches
+-# what Supabase gives you, so moving to hosted changes only the host and
+-# password — not the connection-string shape, your migrations, or a dump.
+-#   Supabase: postgresql://postgres:<pw>@db.<ref>.supabase.co:5432/postgres
+-DATABASE_URL=postgresql://postgres:postgres@db:5432/postgres
+-
+-# Browse it at http://localhost:20011 (Adminer, also a sidecar). Server `db`,
+-# username `postgres`, password `postgres`, database `postgres`.
++# Do not add a DATABASE_URL with a hosted password here: `amplify.yml` writes the
++# variables of this file into the build. See AGENTS.md, "Database".
+diff --git a/.mcp.json b/.mcp.json
+index 45218e3..2fe16c5 100644
+--- a/.mcp.json
++++ b/.mcp.json
+@@ -13,15 +13,8 @@
+       "args": ["-y", "shadcn@4.16.1", "mcp"]
+     },
+     "supabase": {
+-      "_comment": "Rejected by default via disabledMcpjsonServers in .claude/settings.json. Enable when BMAD picks Supabase as the DB: drop it from that list and set SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF.",
+-      "command": "npx",
+-      "args": [
+-        "-y",
+-        "@supabase/mcp-server-supabase@0.9.0",
+-        "--project-ref",
+-        "${SUPABASE_PROJECT_REF}"
+-      ],
+-      "env": { "SUPABASE_ACCESS_TOKEN": "${SUPABASE_ACCESS_TOKEN}" }
++      "type": "http",
++      "url": "http://127.0.0.1:54321/mcp"
+     }
+   }
+ }
+diff --git a/AGENTS.md b/AGENTS.md
+index bffb2b5..d5bc90d 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -156,7 +156,7 @@ every other pin in the one manifest a reviewer reads — an inline digest in a Y
+ place versions live. The cost is that Dependabot cannot resolve the variable, so these digests are bumped
+ by hand.
+ 
+-**One exception:** the Supabase CLI, which only the [Supabase starter](#supabase-starter) adds, selects its images by tag. The CLI version is exact, and it fixes the tags. See [ADR-0022](docs/ADRs/0022-supabase-cli-selects-images-by-tag.md).
++**One exception:** the Supabase CLI selects its images by tag. The CLI version is exact, and it fixes the tags. See [ADR-0022](docs/ADRs/0022-supabase-cli-selects-images-by-tag.md).
+ 
+ Resolve a digest with `docker buildx imagetools inspect <image>:<tag>` and keep the tag beside it, so a
+ reader can see which version it is.
+@@ -182,16 +182,16 @@ Two deliberate exemptions — these are policy, not oversights, so do not "fix"
+ 
+ ## Host ports
+ 
+-Every port that this stack publishes on your machine is five digits: `PORT_BLOCK`, then two digits that say what it is. `PORT_BLOCK` is one line in [`.devcontainer/.env`](.devcontainer/.env). This repository uses `PORT_BLOCK=200`, so PostgreSQL is at `localhost:20010`. Ports **inside** the containers keep their usual numbers.
++Every port that this stack publishes on your machine is five digits: `PORT_BLOCK`, then two digits that say what it is. `PORT_BLOCK` is one line in [`.devcontainer/.env`](.devcontainer/.env). This repository uses `PORT_BLOCK=200`, so Homepage is at `localhost:20012`. Ports **inside** the containers keep their usual numbers.
+ 
+ | Last two digits | Use                                        | Published today |
+ | --------------- | ------------------------------------------ | --------------- |
+ | `00`–`09`       | Web apps (`00` is `apps/web`)              | `00`            |
+-| `10`            | PostgreSQL                                 | yes             |
+-| `11`            | Adminer                                    | yes             |
++| `10`            | PostgreSQL                                 | no              |
++| `11`            | Adminer                                    | no              |
+ | `12`            | Homepage (the [dashboard](#dev-dashboard)) | yes             |
+-| `13`            | Mail test inbox                            | no              |
+-| `20`–`29`       | Supabase development                       | no              |
++| `13`            | Mail test inbox                            | yes             |
++| `20`–`29`       | Supabase development (`23` is Studio)      | `23`            |
+ | `30`–`59`       | Supabase test stacks                       | no              |
+ | `60`–`69`       | Debuggers                                  | no              |
+ | `70`            | Metro                                      | no              |
+@@ -262,34 +262,34 @@ Two more details that look like bugs if you meet them cold. Each tile carries **
+ 
+ ## Database
+ 
+-**Postgres runs as a sidecar and is already up when your terminal opens.** Nothing to start by hand; the `app` container waits on its healthcheck, so the first query of a session cannot race first-boot `initdb`.
++**A local Supabase stack**: PostgreSQL 17, auth, storage, API, Studio and a mail test inbox. It runs in the Docker inside the dev container and needs no Supabase account. Start it by hand:
+ 
+-| Thing                         | Value                                                     |
+-| ----------------------------- | --------------------------------------------------------- |
+-| Host **inside** the container | `db` (the Compose service name)                           |
+-| Host **from your machine**    | `localhost:20010` (bound to loopback only)                |
+-| User / password               | `postgres` / `postgres` — local only, not a secret        |
+-| Database name                 | `postgres`                                                |
+-| Connection string             | `postgresql://postgres:postgres@db:5432/postgres`         |
+-| Web UI                        | <http://localhost:20011> (Adminer, also a sidecar)        |
+-| Data                          | Named volume `pgdata`; wipe with `docker compose down -v` |
+-
+-**To run without PostgreSQL and Adminer**, for example because the project uses another database, set `COMPOSE_PROFILES=` (empty) in [`.devcontainer/.env`](.devcontainer/.env), and then [recreate the stack](#when-a-host-port-is-already-in-use). The same applies when you turn them on again: a change does not reach a stack that already exists. The two services are in the Compose profile `postgres`, which that line turns on by default. The `pgdata` volume stays, so the data is kept. To remove the two dashboard tiles also, delete `db:5432` and `adminer:8080` from `forwardPorts` and `portsAttributes`, delete the `Reference` group in `services.extra.yaml`, and run `pnpm dashboard:sync`. As with `PORT_BLOCK`, a `COMPOSE_PROFILES` in your shell wins over the file.
++```bash
++pnpm supabase start      # the first start downloads about 1.5 GB
++pnpm supabase status     # URLs and keys
++pnpm supabase db reset   # empty database, then migrations and seed.sql
++pnpm supabase test db    # row level security tests
++pnpm supabase stop       # keeps the data
++```
+ 
+-**Postgres major 17 tracks Supabase**, which is this template's recommended hosted path — their self-hosted default moved 15 → 17 in June 2026. Matching majors means the same SQL, extensions and dump/restore behaviour in both places. Bump it **by hand**, together with whatever Supabase runs: a Postgres major upgrade is a data migration, not a version bump.
++| Thing                          | Value                                                     |
++| ------------------------------ | --------------------------------------------------------- |
++| Studio                         | <http://localhost:20023>                                  |
++| Mail test inbox                | <http://localhost:20013>; no mail leaves the machine      |
++| API, **in** the container      | `http://127.0.0.1:54321`; not published                   |
++| Database, **in** the container | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
++| Local user                     | `demo@example.com` / `demo-password`, from `seed.sql`     |
++| Settings                       | [`supabase/config.toml`](supabase/config.toml)            |
+ 
+-**The database is named `postgres` on purpose.** A Supabase connection string ends in `/postgres`, so keeping the name locally means local and hosted differ only in host and password — same migrations, same dumps, same `DATABASE_URL` shape, no rename step. Do not rename it per environment; the environment is distinguished by the host, not by the database name.
++**A new table needs three things in its migration:** `enable row level security`, a `grant` for the role, and a policy. Without the grant the API refuses the table; hosted projects do the same. Copy the shape of `notes`, and add a case to [`supabase/tests/rls.test.sql`](supabase/tests/rls.test.sql). Create the file with `pnpm supabase migration new <name>`.
+ 
+-**Adminer is a container, not an editor extension**, so it works identically in Codespaces, in a browser, and for anyone not using VS Code, and carries no licence tier. Verified driver list for the pinned image, read off its own login page: **MySQL/MariaDB, PostgreSQL, SQLite, MS SQL, Oracle (beta)**. Elasticsearch, MongoDB and Redis are **plugins**, not built in — they mount into `/var/www/html/plugins-enabled` and are a real step to add. No free tool currently covers Postgres + Elasticsearch + Redis in one UI; `dbgate/dbgate` (GPL-3) is the alternative if Redis and MongoDB matter more than Elasticsearch.
++**The local keys are the same for everyone.** They are not secrets, and they must never reach a hosted environment. The secret key ignores row level security: do not use it in the app. Do not publish the API port or the database port.
+ 
+-### Supabase starter
++**A second stack for tests** needs its own name and ports, for example `SUPABASE_PROJECT_ID=app-test SUPABASE_API_PORT=54421 SUPABASE_DB_PORT=54422 SUPABASE_DB_SHADOW_PORT=54420 SUPABASE_LOCAL_SMTP_PORT=54424 SUPABASE_STUDIO_ENABLED=false pnpm supabase start`.
+ 
+-**`pnpm starter:supabase` replaces PostgreSQL and Adminer with a local Supabase stack**: database, auth, storage, API, Studio and a mail test inbox. It is optional, and it needs no Supabase account. Until you run it, it adds no dependency, container or application code. A project that does not want it can delete `starters/supabase/`, `.github/workflows/supabase.yml` and the script in `package.json`.
++**The Supabase CLI version is exact in `package.json`, and it selects the image tags** ([ADR-0022](docs/ADRs/0022-supabase-cli-selects-images-by-tag.md)). Save your data before you change it: `pnpm supabase stop --no-backup` deletes the local database, and Supabase recommends it for an update.
+ 
+-- Run it on a clean Git tree. It changes nothing if the tree is not clean, if a file that it adds exists, or if a line that it edits was changed.
+-- It adds `supabase/` and the Supabase CLI (Command-Line Interface), turns the `postgres` Compose profile off, publishes Studio (`23`) and the mail inbox (`13`), and replaces this section. Then it removes itself. Review the diff, commit it, and recreate the dev container.
+-- To change what it adds, edit `starters/supabase/files/`. `changes.patch` holds the edits to existing files: when one of those files changes nearby, the patch no longer applies and the `Supabase` workflow fails. Regenerate it from a copy where you made the edits by hand.
+-- The workflow applies the starter to a clean checkout and runs every check on each pull request. It is not a required check.
++The PostgreSQL and Adminer sidecars of the template are off (`COMPOSE_PROFILES` in [`.devcontainer/.env`](.devcontainer/.env)). Their volume `pgdata` stays until you delete it.
+ 
+ ## Commands cheatsheet
+ 
+@@ -310,7 +310,6 @@ pnpm verify:mise       # fails if mise.lock drifts from .devcontainer/.env
+ pnpm test:scripts      # tests for scripts/rename-template.mjs
+ pnpm bmad:init         # install BMAD non-interactively (--yes, preset modules)
+ pnpm bmad:init:interactive  # same installer, but prompts for tools and modules
+-pnpm starter:supabase  # replace PostgreSQL + Adminer with a local Supabase stack
+ ```
+ 
+ Filter to a single workspace with `-F`:
+@@ -426,7 +425,7 @@ git push origin main:refs/heads/deploy/stage main:refs/heads/deploy/prod
+ 
+ - **CI** runs OWASP ZAP baseline DAST, `pnpm audit`, and CodeQL on every PR (see `.github/workflows/security.yml`). CodeQL also runs on every push to `main`, and is the only one that does — code scanning diffs a PR's alerts against the default branch's analysis, so that run is the baseline. The other three would only repeat on the merge commit what they already reported on the PR, so they carry `if: github.event_name != 'push'`. Those three are advisory — they report findings to the run summary and never fail the build, because a freshly-published advisory with no patch available should not block every PR in a template other people clone. `gitleaks` is the one blocking security job: a committed secret is already leaked and cannot be un-leaked by merging more slowly. (A Snyk step used to run here. It referenced `snyk/actions/node@master` — a moving branch, not even a tag — needed a `SNYK_TOKEN` this repo does not set, and was `continue-on-error`, so it was third-party code with repo access producing nothing. It was removed rather than pinned.)
+ - **gitleaks** runs at three positions, all the same scanner: the pre-commit hook (staged index), GitHub push protection (server-side, on push), and CI (full commit history, **blocks the merge**). Each outer layer is strictly broader than the one inside it, so passing the hook says nothing about earlier commits on the branch — only the CI run is a statement about the branch. See [ADR-0018](docs/ADRs/0018-one-secret-scanner-three-positions.md).
+-- **Dependabot version updates** ([`.github/dependabot.yml`](.github/dependabot.yml)) open grouped PRs weekly for four ecosystems: npm, GitHub Actions, uv (`scripts/`), and dev container features. No token and no setup. **They do not reach every pin.** Bump these by hand: everything in `.devcontainer/.env` (with `mise lock`), `.nvmrc`, `scripts/.python-version`, `node-version` in the workflows, `packageManager`, `overrides`, `peerDependencies`, the MCP servers in `.mcp.json`, `npx` versions in scripts, `starters/supabase/package.json`, and the gitleaks image in `security.yml`. A Dependabot PR that moves `react`, `eslint`, `prettier` or `tailwindcss` leaves the matching exact `peerDependencies` behind and no gate catches it — update them in the same PR. See [ADR-0020](docs/ADRs/0020-dependabot-for-all-updates.md).
++- **Dependabot version updates** ([`.github/dependabot.yml`](.github/dependabot.yml)) open grouped PRs weekly for four ecosystems: npm, GitHub Actions, uv (`scripts/`), and dev container features. No token and no setup. **They do not reach every pin.** Bump these by hand: everything in `.devcontainer/.env` (with `mise lock`), `.nvmrc`, `scripts/.python-version`, `node-version` in the workflows, `packageManager`, `overrides`, `peerDependencies`, the MCP servers in `.mcp.json`, `npx` versions in scripts, and the gitleaks image in `security.yml`. A Dependabot PR that moves `react`, `eslint`, `prettier` or `tailwindcss` leaves the matching exact `peerDependencies` behind and no gate catches it — update them in the same PR. See [ADR-0020](docs/ADRs/0020-dependabot-for-all-updates.md).
+ - **Dependabot alerts** (repo → Security) stay on and remain the authoritative vulnerability watcher — `pnpm audit` in CI reports the same database but does not gate. **When an alert names a package in `overrides` (`pnpm-workspace.yaml`), fix the override by hand** — Dependabot does not edit that block — and bump its selector along with its target: the key is a range, so raising only the value leaves a selector that matches nothing and an override that enforces nothing. Not every rot raises an alert either — one of the four found in August 2026 was visible only to `pnpm audit` run by hand.
+ - **GitHub Environments** gate `stage` and `prod` promotions behind required reviewers. They, branch protection, push protection, and Dependabot alerts are repository settings rather than files — all of them are written down in [`docs/repository-setup.md`](docs/repository-setup.md).
+ - **Every binary the dev container downloads is version-pinned and integrity-checked** — but not by hand, and not in the Dockerfile. `mise.lock` pins each tool to an exact release asset URL + SHA256 for every platform, and verifies SLSA provenance where the publisher signs it; the Dockerfile deliberately carries no `curl`/`tar`/`sha256sum` blocks, because hand-maintained per-arch hashes are what drift. A mismatch fails the install rather than silently fetching different bytes. **To bump:** edit `.devcontainer/.env`, run `mise lock -p linux-x64,linux-arm64,macos-arm64,macos-x64`, and commit both files together — CI fails the PR if `mise.lock` is out of sync with the declared versions.
+@@ -493,7 +492,7 @@ apps/web/                Next.js 16 app
+ packages/ui/             Shared component primitives
+ packages/types/          Shared TS types
+ packages/config/         eslint, tsconfig, tailwind, prettier
+-starters/                Optional parts; one command adds each to the project
++supabase/                Local Supabase stack: settings, migrations, seed, tests
+ scripts/                 Python (UV) ad-hoc scripts + custom MCPs
+ .devcontainer/           Codespaces config
+ .github/                 CI, security, deploy workflows + Copilot instructions
+@@ -505,6 +504,6 @@ docs/superpowers/        Design specs and implementation plans
+ 
+ ## When extending the template (post-BMAD-init)
+ 
+-1. **Adding a DB:** the BMAD Architect chooses it and records the choice in the architecture document. For Supabase, run `pnpm starter:supabase` (see [Supabase starter](#supabase-starter)); it needs no account. For a hosted Supabase project only, the `supabase` MCP is defined in `.mcp.json` and rejected by `disabledMcpjsonServers` in `.claude/settings.json` — drop it from that list and set `SUPABASE_ACCESS_TOKEN` / `SUPABASE_PROJECT_REF`. Add migrations apply steps in `deploy-dev.yml` / `promote.yml` (placeholders are already commented in).
++1. **Hosted Supabase:** add the migration steps in `deploy-dev.yml` / `promote.yml` (placeholders are already commented in).
+ 2. **Adding another app:** create `apps/<name>/` matching the `apps/web/` shape. Add an `appRoot:` block to `amplify.yml` (the existing block has comments showing the multi-app pattern).
+ 3. **Adding shared code:** extract into `packages/<name>/` with its own `package.json` (`workspace:*`), an `eslint.config.mjs` extending the shared config, and a `tsconfig.json` extending the shared config.
+diff --git a/README.md b/README.md
+index 341faac..792afc6 100644
+--- a/README.md
++++ b/README.md
+@@ -26,7 +26,7 @@ pnpm comes from Corepack (pinned by `packageManager`), Docker-in-Docker is avail
+ 
+ > 🧭 **Start at <http://localhost:20012>** — a dashboard listing everything this container runs, with a live up/down dot per service. It's a container, not an editor plugin, so it works in Codespaces and any browser. New services appear by adding them to `forwardPorts` in [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json), publishing the port in [`docker-compose.yml`](.devcontainer/docker-compose.yml), and running `pnpm dashboard:sync` — that works for any language, not just Node.
+ 
+-> 🗄️ **A PostgreSQL database is already running.** It starts with the container — nothing to install or launch. Connect from your code with `postgresql://postgres:postgres@db:5432/postgres`, or browse it in your browser at **<http://localhost:20011>** (server `db`, user `postgres`, password `postgres`). It is Postgres 17, matching what [Supabase](https://supabase.com) runs, so moving to hosted later changes only the host and password. Details in [AGENTS.md](AGENTS.md#database).
++> 🗄️ **A local Supabase stack is one command away.** Run `pnpm supabase start` in the dev container; it needs no Supabase account. Then open Studio at **<http://localhost:20023>** and the mail test inbox at **<http://localhost:20013>**. Details in [AGENTS.md](AGENTS.md#database).
+ 
+ > 🔌 **Every address on your machine starts with the same three digits**, `PORT_BLOCK` in [`.devcontainer/.env`](.devcontainer/.env): the web app is at <http://localhost:20000> after `pnpm dev`. Two projects can run at the same time when each has its own block. In Codespaces, open the addresses from the **Ports** panel instead. Details, and what to do when a port is already in use, in [AGENTS.md](AGENTS.md#host-ports).
+ 

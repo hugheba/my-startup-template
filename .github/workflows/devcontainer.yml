@@ -220,9 +220,10 @@ jobs:
 
           # The host side: the published ports, and a dashboard link that
           # follows PORT_BLOCK.
-          nc -zw5 127.0.0.1 20010
-          curl -fsS -o /dev/null http://127.0.0.1:20011/
-          curl -fsS http://127.0.0.1:20012/api/services | grep 'http://localhost:20011' >/dev/null
+          block="$(sed -n 's/^PORT_BLOCK=//p' .devcontainer/.env)"
+          nc -zw5 127.0.0.1 "${block}10"
+          curl -fsS -o /dev/null "http://127.0.0.1:${block}11/"
+          curl -fsS "http://127.0.0.1:${block}12/api/services" | grep "http://localhost:${block}11" >/dev/null
 
       - name: Summarize
         run: |

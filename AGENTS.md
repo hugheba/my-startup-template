@@ -210,7 +210,7 @@ docker compose -p <folder>_devcontainer down   # keeps the database; `down -v` d
 devcontainer up --workspace-folder .           # or reopen the folder in VS Code
 ```
 
-On macOS a program that is not a container can hold the port without an error from Docker. The page then shows that program: `lsof -nP -iTCP:20012 -sTCP:LISTEN` names it.
+On macOS a program that is not a container can hold the port without an error from Docker. The page then shows that program: `lsof -nP -iTCP:<port> -sTCP:LISTEN` names it.
 
 ## Dev dashboard
 

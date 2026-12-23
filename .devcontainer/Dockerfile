@@ -24,6 +24,14 @@
 # hence the re-declarations further down.
 ARG BASE_IMAGE_TAG
 ARG BASE_IMAGE_DIGEST
+
+# PORT_BLOCK shares .devcontainer/.env with the pins but does not change the
+# image. Without this stage, a new block invalidates the `mise install` layer
+# below and every layer after it: a full rebuild and a second ~9 GB image.
+FROM mcr.microsoft.com/devcontainers/base:${BASE_IMAGE_TAG}@${BASE_IMAGE_DIGEST} AS pins
+COPY .devcontainer/.env /all.env
+RUN sed '/^PORT_BLOCK=/d' /all.env > /pins.env
+
 FROM mcr.microsoft.com/devcontainers/base:${BASE_IMAGE_TAG}@${BASE_IMAGE_DIGEST}
 
 # Force apt over HTTPS. Outbound plain-HTTP (port 80) to the Ubuntu package
@@ -144,7 +152,7 @@ ENV PATH="/home/vscode/.local/bin:/home/vscode/.local/share/mise/shims:${PATH}"
 # kics-scan ignore-line
 COPY --chown=vscode:vscode mise.toml mise.lock ./
 # kics-scan ignore-line
-COPY --chown=vscode:vscode .devcontainer/.env ./.devcontainer/.env
+COPY --from=pins --chown=vscode:vscode /pins.env ./.devcontainer/.env
 RUN mise trust && mise install
 
 # Give the shims a global fallback for Python.

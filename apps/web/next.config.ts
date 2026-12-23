@@ -31,6 +31,10 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@my-startup-template/ui'],
   typedRoutes: true,
+  // `next dev` otherwise writes apps/web/AGENTS.md. The root AGENTS.md is the
+  // single source of truth (ADR-0015).
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // Opt out of Vercel's immutable static file upload on Vercel only.
   //
   // Vercel's deploy step cannot patch preview comments onto immutable

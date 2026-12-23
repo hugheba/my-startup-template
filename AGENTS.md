@@ -178,9 +178,43 @@ Two deliberate exemptions — these are policy, not oversights, so do not "fix" 
 
 `peerDependencies` are pinned exactly too, which is unusual — normally a peer range is what makes a package composable. It is correct here only because every `packages/*` is `private: true` and consumed solely via `workspace:*`, so exact peers enforce version lockstep across the monorepo. **If you ever publish one of these packages to npm, widen its peer ranges first.**
 
+## Host ports
+
+Every port that this stack publishes on your machine is five digits: `PORT_BLOCK`, then two digits that say what it is. `PORT_BLOCK` is one line in [`.devcontainer/.env`](.devcontainer/.env). This repository uses `PORT_BLOCK=200`, so PostgreSQL is at `localhost:20010`. Ports **inside** the containers keep their usual numbers.
+
+| Last two digits | Use                                        | Published today |
+| --------------- | ------------------------------------------ | --------------- |
+| `00`–`09`       | Web apps (`00` is `apps/web`)              | `00`            |
+| `10`            | PostgreSQL                                 | yes             |
+| `11`            | Adminer                                    | yes             |
+| `12`            | Homepage (the [dashboard](#dev-dashboard)) | yes             |
+| `13`            | Mail test inbox                            | no              |
+| `20`–`29`       | Supabase development                       | no              |
+| `30`–`59`       | Supabase test stacks                       | no              |
+| `60`–`69`       | Debuggers                                  | no              |
+| `70`            | Metro                                      | no              |
+| `71`            | Expo web                                   | no              |
+
+- **Each project needs its own unused block, from 200 to 326.** Above 326 the ports reach 32768, where Linux starts to hand out temporary ports. `pnpm rename:project` asks for the block and does not accept the template's own.
+- **Publish a port only when a person needs it on their machine**, and always as `'127.0.0.1:${PORT_BLOCK:-200}NN:<container port>'`. Without `127.0.0.1` Docker publishes on every network interface.
+- **A second clone changes only `PORT_BLOCK`.** Give its folder a different name too: Compose names the project after the folder (`<folder>_devcontainer`), and two clones with the same folder name take over each other's containers. The change does not rebuild the image. If the stack already exists, recreate it as shown below.
+
+**How the web app reaches your machine.** `docker-compose.yml` publishes port 3000 of `app`, so <http://localhost:20000> works with the devcontainer CLI and with VS Code. The CLI does not read `forwardPorts`. Local VS Code does, so it can also open a second address with the container port number (`localhost:3000`, or another free port if that one is busy). Both reach the same server; use the `PORT_BLOCK` address, because it does not move. In Codespaces a published port does not reach your browser: use the **Ports** panel, which `forwardPorts` fills.
+
+### When a host port is already in use
+
+The first start fails. The devcontainer CLI shows only `An error occurred starting Docker Compose up`; Compose itself says `Bind for 127.0.0.1:20012 failed: port is already allocated`. **Do not only start it again.** A second start can report success while `db` and `homepage` have no network, and then the `app` container cannot resolve `db`. Set a free `PORT_BLOCK`, or stop the program that holds the port, and then recreate the stack:
+
+```bash
+docker compose -p <folder>_devcontainer down   # keeps the database; `down -v` deletes it
+devcontainer up --workspace-folder .           # or reopen the folder in VS Code
+```
+
+On macOS a program that is not a container can hold the port without an error from Docker. The page then shows that program: `lsof -nP -iTCP:20012 -sTCP:LISTEN` names it.
+
 ## Dev dashboard
 
-**<http://localhost:8081> lists everything this container runs.** One page of tiles — every forwarded port, with a live up/down dot for the HTTP ones. It is a sidecar ([Homepage](https://gethomepage.dev)), not an editor extension, so it works in Codespaces, in a plain browser, and for anyone not using VS Code.
+**<http://localhost:20012> lists everything this container runs.** One page of tiles — every forwarded port, with a live up/down dot for the HTTP ones. It is a sidecar ([Homepage](https://gethomepage.dev)), not an editor extension, so it works in Codespaces, in a plain browser, and for anyone not using VS Code.
 
 **Tiles are generated from `forwardPorts` + `portsAttributes` in `.devcontainer/devcontainer.json`** — not from `package.json`. That is the point: this container runs Node, JVM (Quarkus), Rust and Python apps, and `forwardPorts` is the one place all of them declare a port in the same syntax. A Quarkus dev server gets a tile by being forwarded and labelled, with nothing Node-specific involved.
 
@@ -196,13 +230,19 @@ To add a service to the dashboard:
 }
 ```
 
+```yaml
+# .devcontainer/docker-compose.yml, service `app` — see "Host ports" for the digits
+ports:
+  - '127.0.0.1:${PORT_BLOCK:-200}01:9000'
+```
+
 ```bash
 pnpm dashboard:sync   # regenerate; commit the result
 ```
 
-**A sidecar written as a bare port number is silently unreachable.** In a Compose devcontainer a bare number always means a port in the _primary_ container, so `8080` forwards from `app` — where nothing listens — while Adminer sits perfectly healthy in its own container answering on `adminer:8080`. Nothing errors. The forward is created, the container is healthy, `docker compose ps` is clean, and every check reachable from inside the workspace passes; only your browser gets nothing. This template shipped that bug, and it is the reason the generator now cross-checks each entry against `docker-compose.yml`.
+**A sidecar written as a bare port number is silently unreachable** through a forward. In a Compose devcontainer a bare number always means a port in the _primary_ container, so `8080` forwards from `app` — where nothing listens — while Adminer sits perfectly healthy in its own container answering on `adminer:8080`. Nothing errors. This template shipped that bug, and it is the reason the generator cross-checks each entry against `docker-compose.yml`: a forwarded port that Compose does not publish in the `PORT_BLOCK` form fails `pnpm verify:dashboard`.
 
-**Host and container port must be the same number for a sidecar**, which is why Homepage runs on `PORT: 8081` internally rather than its default 3000. Two independent routes reach these services — Docker's published port and VS Code's devcontainer forward — and they only agree on one URL if the two halves match. They also collide: Homepage's default 3000 is the Next.js dev port, so `homepage:3000` and the dev server would contend for one local port. The generator fails on a mismatch rather than emitting a tile that works via one route and not the other.
+**Tile links follow `PORT_BLOCK`.** The generated file holds `{{HOMEPAGE_VAR_PORT_BLOCK}}`, and Homepage replaces it when it reads the file, so a second clone needs no regeneration. The limit is Codespaces: the links name `localhost`, so open the services from the **Ports** panel there.
 
 - **`label` is required.** A forwarded port without one fails the generator rather than becoming an anonymous tile.
 - **`portsAttributes` keys must match the `forwardPorts` entry exactly**, `service:` prefix included. `"8080"` and `"adminer:8080"` are different keys, and a mismatch loses the label rather than warning.
@@ -211,9 +251,9 @@ pnpm dashboard:sync   # regenerate; commit the result
 - **`pnpm verify:dashboard` gates drift**, as a step in the required `Lint + Typecheck + Build + Test` job. The generated `services.yaml` is committed, so it can go stale the moment someone forwards a port without regenerating — and a stale dashboard is worse than none, because it is confidently wrong about where a service lives. `bookmarks.yaml` is excluded: it is generated from the `origin` remote and differs per fork by design, so gating it would fail CI for everyone who forks this template.
 - **Anything that is not a forwarded port** goes in `.devcontainer/homepage/services.extra.yaml`, appended verbatim and never clobbered by a regeneration.
 
-**Homepage's host validation is turned off (`HOMEPAGE_ALLOWED_HOSTS: '*'`), and that is deliberate.** It refuses any request whose `Host` it does not recognise, rendering `Error: Host validation failed` instead of the dashboard. An explicit list cannot be written here, because the host you reach it on is not knowable when the file is committed: `localhost:8081` locally, a generated `<name>-8081.app.github.dev` in Codespaces, and whatever port VS Code falls back to if Docker already holds 8081. The protection targets internet-exposed instances; this one is published on `127.0.0.1` only and, in Codespaces, sits behind that platform's auth. Changing it requires the container to be **recreated, not restarted** — a restart keeps the old environment, so the error does not change and the fix looks like it failed.
+**Homepage's host validation is turned off (`HOMEPAGE_ALLOWED_HOSTS: '*'`), and that is deliberate.** It refuses any request whose `Host` it does not recognise, rendering `Error: Host validation failed` instead of the dashboard. An explicit list cannot be written here, because the host you reach it on is not knowable when the file is committed: `localhost:20012` locally (or another block), a generated `<name>-8081.app.github.dev` in Codespaces, and whatever port a VS Code forward gets. The protection targets internet-exposed instances; this one is published on `127.0.0.1` only and, in Codespaces, sits behind that platform's auth. Changing it requires the container to be **recreated, not restarted** — a restart keeps the old environment, so the error does not change and the fix looks like it failed.
 
-Two more details that look like bugs if you meet them cold. Each tile carries **two different hosts**: `href` is opened by _your browser_, outside the container network, so it is `localhost:<port>`; `siteMonitor` is fetched by the _Homepage container_, inside that network, where `localhost` means Homepage itself — so it must use the Compose service name. Get them the wrong way round and the tile either never opens or sits permanently grey. And the config volume is **not** mounted read-only: Homepage writes a `logs/` directory and a `kubernetes.yaml` into its own config dir on boot, and mounted `:ro` it crash-loops on `ENOENT: mkdir '/app/config/logs'` while still answering HTTP — so it looks up and renders nothing. Both artefacts are gitignored.
+Two more details that look like bugs if you meet them cold. Each tile carries **two different hosts**: `href` is opened by _your browser_, outside the container network, so it is `localhost:<host port>`; `siteMonitor` is fetched by the _Homepage container_, inside that network, where `localhost` means Homepage itself — so it must use the Compose service name. Get them the wrong way round and the tile either never opens or sits permanently grey. And the config volume is **not** mounted read-only: Homepage writes a `logs/` directory and a `kubernetes.yaml` into its own config dir on boot, and mounted `:ro` it crash-loops on `ENOENT: mkdir '/app/config/logs'` while still answering HTTP — so it looks up and renders nothing. Both artefacts are gitignored.
 
 **Why this and not a drag-and-drop dashboard** (Homarr, Dashy): the board is committed YAML, so it ships with the template, arrives populated in a fork, and shows up in the diff of the PR that changed it. A board stored in a container database is none of those and starts empty for everyone who clones. Homarr is the better choice if you want each developer arranging their own layout — that is its native model, and YAML would fight you.
 
@@ -224,11 +264,11 @@ Two more details that look like bugs if you meet them cold. Each tile carries **
 | Thing                         | Value                                                     |
 | ----------------------------- | --------------------------------------------------------- |
 | Host **inside** the container | `db` (the Compose service name)                           |
-| Host **from your machine**    | `localhost:5432` (bound to loopback only)                 |
+| Host **from your machine**    | `localhost:20010` (bound to loopback only)                |
 | User / password               | `postgres` / `postgres` — local only, not a secret        |
 | Database name                 | `postgres`                                                |
 | Connection string             | `postgresql://postgres:postgres@db:5432/postgres`         |
-| Web UI                        | <http://localhost:8080> (Adminer, also a sidecar)         |
+| Web UI                        | <http://localhost:20011> (Adminer, also a sidecar)        |
 | Data                          | Named volume `pgdata`; wipe with `docker compose down -v` |
 
 **Postgres major 17 tracks Supabase**, which is this template's recommended hosted path — their self-hosted default moved 15 → 17 in June 2026. Matching majors means the same SQL, extensions and dump/restore behaviour in both places. Bump it **by hand**, together with whatever Supabase runs: a Postgres major upgrade is a data migration, not a version bump.
@@ -253,6 +293,7 @@ pnpm lint:md:fix
 pnpm verify:vscode     # diffs .vscode/ vs .devcontainer/ extension lists
 pnpm verify:deps       # fails on any non-exact dependency specifier
 pnpm verify:mise       # fails if mise.lock drifts from .devcontainer/.env
+pnpm test:scripts      # tests for scripts/rename-template.mjs
 pnpm bmad:init         # install BMAD non-interactively (--yes, preset modules)
 pnpm bmad:init:interactive  # same installer, but prompts for tools and modules
 ```
@@ -295,7 +336,7 @@ uv add --dev <package> # add a dev dep
 
 ## Testing
 
-Vitest runs in `apps/web` only — today it is the only workspace with code. `pnpm test` (→ `turbo run test`) is part of the required `Lint + Typecheck + Build + Test` check.
+Vitest runs in `apps/web` only — today it is the only workspace with code. The one exception is `pnpm test:scripts`, which tests the rename script with Node's own test runner. `pnpm test` (→ `turbo run test`) is part of the required `Lint + Typecheck + Build + Test` check.
 
 - Tests sit **beside** what they cover: `lib/utils.ts` → `lib/utils.test.ts`, `components/ui/button.tsx` → `components/ui/button.test.tsx`. No separate `__tests__/` tree.
 - Import `describe` / `it` / `expect` from `vitest` explicitly. `globals` stays **false** — it keeps a test file's dependencies visible and ESLint's `no-undef` honest.

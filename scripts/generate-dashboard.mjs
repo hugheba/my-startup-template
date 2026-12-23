@@ -158,8 +158,9 @@ function parseEntry(entry) {
 // --- what compose actually publishes ---------------------------------------
 // Not used to GUESS which service owns a port any more — the entry says so
 // outright. This is the cross-check: it catches a `service:` that no longer
-// exists, and a host/container port mismatch. Both render a permanently grey
-// tile whose cause is invisible from the dashboard itself.
+// exists and a port that is not published, and it supplies the last two digits
+// of the host port for the link. Only the PORT_BLOCK form counts as published
+// (AGENTS.md, "Host ports"), so a fixed or non-loopback port fails here.
 function composePublishes(text) {
   const pubs = new Map();
   let service = null;
@@ -169,10 +170,12 @@ function composePublishes(text) {
       service = svc[1];
       continue;
     }
-    const pub = /^\s*-\s*['"]?(?:[\d.]+:)?(\d{2,5}):(\d{2,5})['"]?\s*$/.exec(line);
+    const pub = /^\s*-\s*['"]?127\.0\.0\.1:\$\{PORT_BLOCK:-\d{3}\}(\d{2}):(\d{2,5})['"]?\s*$/.exec(
+      line,
+    );
     if (pub && service) {
       if (!pubs.has(service)) pubs.set(service, []);
-      pubs.get(service).push([Number(pub[1]), Number(pub[2])]);
+      pubs.get(service).push([pub[1], Number(pub[2])]);
     }
   }
   return pubs;
@@ -182,12 +185,12 @@ function composePublishes(text) {
 // stops matching would disable the cross-check rather than fail it, and a gate
 // that silently stops checking is indistinguishable from one that passes.
 const PUBLISH_CASES = [
-  ["  adminer:\n    ports:\n      - '127.0.0.1:8080:8080'", [['adminer', [[8080, 8080]]]]],
-  ["  homepage:\n    ports:\n      - '127.0.0.1:8081:8081'", [['homepage', [[8081, 8081]]]]],
-  ['  db:\n    ports:\n      - "5432:5432"', [['db', [[5432, 5432]]]]],
-  // Host and container deliberately differing — the parser must keep both, or
-  // the mismatch check below can never fire.
-  ["  odd:\n    ports:\n      - '127.0.0.1:8081:3000'", [['odd', [[8081, 3000]]]]],
+  // A string, so the leading zero of `00` survives.
+  ["  app:\n    ports:\n      - '127.0.0.1:${PORT_BLOCK:-200}00:3000'", [['app', [['00', 3000]]]]],
+  ['  db:\n    ports:\n      - "127.0.0.1:${PORT_BLOCK:-200}10:5432"', [['db', [['10', 5432]]]]],
+  // Not in the block form, so not published as far as this script is concerned.
+  ["  db:\n    ports:\n      - '127.0.0.1:5432:5432'", []],
+  ["  db:\n    ports:\n      - '${PORT_BLOCK:-200}10:5432'", []],
   ['  app:\n    build:\n      context: ..', []],
 ];
 for (const [input, want] of PUBLISH_CASES) {
@@ -212,33 +215,16 @@ for (const entry of forwarded) {
   const { key, service, port } = parseEntry(entry);
   if (service === SELF_SERVICE) continue;
 
-  // Cross-check every sidecar against compose. `app` is exempt: it publishes
-  // nothing — VS Code forwards straight out of the primary container.
-  if (service !== WORKSPACE_SERVICE) {
-    const published = publishes.get(service);
-    if (!published) {
-      fail(
-        `forwardPorts declares "${key}", but ${COMPOSE} has no service "${service}" publishing ports.\n` +
-          '  A forward to a service that does not exist leaves a permanently grey tile\n' +
-          '  and an unreachable URL, with nothing anywhere reporting why.',
-      );
-    }
-    const mapping = published.find(([, container]) => container === port);
-    if (!mapping) {
-      fail(
-        `forwardPorts declares "${key}", but service "${service}" publishes no container port ${port}.\n` +
-          `  It publishes: ${published.map(([h, c]) => `${h}:${c}`).join(', ')}`,
-      );
-    }
-    if (mapping[0] !== port) {
-      fail(
-        `"${key}" is published as ${mapping[0]}:${mapping[1]} in ${COMPOSE}.\n` +
-          '  Host and container port must MATCH for a sidecar. Two routes reach it —\n' +
-          `  Docker's published port (${mapping[0]}) and the devcontainer forward (${mapping[1]}) —\n` +
-          '  and if they differ, the working URL depends on how you opened it.',
-      );
-    }
+  const mapping = publishes.get(service)?.find(([, container]) => container === port);
+  if (!mapping) {
+    fail(
+      `forwardPorts declares "${key}", but ${COMPOSE} does not publish it.\n` +
+        `  Add this under "ports:" of service "${service}", with two free digits for NN\n` +
+        '  (AGENTS.md, "Host ports"):\n' +
+        `    - '127.0.0.1:\${PORT_BLOCK:-200}NN:${port}'`,
+    );
   }
+  const hostPort = `{{HOMEPAGE_VAR_PORT_BLOCK}}${mapping[0]}`;
 
   const a = attrs[key] ?? {};
   if (!a.label) {
@@ -256,17 +242,19 @@ for (const entry of forwarded) {
   // Two different hosts per tile, and getting them the wrong way round is the
   // easiest mistake here:
   //   href        opened by YOUR BROWSER, outside the container network.
-  //               `localhost:<port>` works locally, and in a Codespace VS Code
-  //               rewrites it to the forwarded URL automatically.
+  //               So it uses the published host port. Homepage fills in
+  //               {{HOMEPAGE_VAR_PORT_BLOCK}} when it reads the file.
   //   siteMonitor fetched by the HOMEPAGE CONTAINER, inside that network, where
   //               `localhost` means Homepage itself. It must use the service
   //               name resolved above.
   const link = browsable
-    ? `        href: ${scheme}://localhost:${port}\n` +
+    ? `        href: ${scheme}://localhost:${hostPort}\n` +
       `        siteMonitor: ${scheme}://${service}:${port}\n`
     : '';
 
-  tiles.push(`    - ${a.label}:\n${link}        description: port ${port} — ${served}\n`);
+  tiles.push(
+    `    - ${a.label}:\n${link}        description: localhost:${hostPort} — port ${port}, ${served}\n`,
+  );
 }
 
 if (missingLabels.length > 0) {

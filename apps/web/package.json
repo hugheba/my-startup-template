@@ -39,7 +39,7 @@
     "eslint": "9.39.5",
     "jsdom": "30.0.1",
     "tailwindcss": "4.3.5",
-    "typescript": "6.0.3",
+    "typescript": "7.1.2",
     "vitest": "4.1.12"
   }
 }

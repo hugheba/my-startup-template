@@ -156,6 +156,8 @@ every other pin in the one manifest a reviewer reads — an inline digest in a Y
 place versions live. The cost is that Dependabot cannot resolve the variable, so these digests are bumped
 by hand.
 
+**One exception:** the Supabase CLI, which only the [Supabase starter](#supabase-starter) adds, selects its images by tag. The CLI version is exact, and it fixes the tags. See [ADR-0022](docs/ADRs/0022-supabase-cli-selects-images-by-tag.md).
+
 Resolve a digest with `docker buildx imagetools inspect <image>:<tag>` and keep the tag beside it, so a
 reader can see which version it is.
 
@@ -280,6 +282,15 @@ Two more details that look like bugs if you meet them cold. Each tile carries **
 
 **Adminer is a container, not an editor extension**, so it works identically in Codespaces, in a browser, and for anyone not using VS Code, and carries no licence tier. Verified driver list for the pinned image, read off its own login page: **MySQL/MariaDB, PostgreSQL, SQLite, MS SQL, Oracle (beta)**. Elasticsearch, MongoDB and Redis are **plugins**, not built in — they mount into `/var/www/html/plugins-enabled` and are a real step to add. No free tool currently covers Postgres + Elasticsearch + Redis in one UI; `dbgate/dbgate` (GPL-3) is the alternative if Redis and MongoDB matter more than Elasticsearch.
 
+### Supabase starter
+
+**`pnpm starter:supabase` replaces PostgreSQL and Adminer with a local Supabase stack**: database, auth, storage, API, Studio and a mail test inbox. It is optional, and it needs no Supabase account. Until you run it, it adds no dependency, container or application code. A project that does not want it can delete `starters/supabase/`, `.github/workflows/supabase.yml` and the script in `package.json`.
+
+- Run it on a clean Git tree. It changes nothing if the tree is not clean, if a file that it adds exists, or if a line that it edits was changed.
+- It adds `supabase/` and the Supabase CLI (Command-Line Interface), turns the `postgres` Compose profile off, publishes Studio (`23`) and the mail inbox (`13`), and replaces this section. Then it removes itself. Review the diff, commit it, and recreate the dev container.
+- To change what it adds, edit `starters/supabase/files/`. `changes.patch` holds the edits to existing files: when one of those files changes nearby, the patch no longer applies and the `Supabase` workflow fails. Regenerate it from a copy where you made the edits by hand.
+- The workflow applies the starter to a clean checkout and runs every check on each pull request. It is not a required check.
+
 ## Commands cheatsheet
 
 ```bash
@@ -299,6 +310,7 @@ pnpm verify:mise       # fails if mise.lock drifts from .devcontainer/.env
 pnpm test:scripts      # tests for scripts/rename-template.mjs
 pnpm bmad:init         # install BMAD non-interactively (--yes, preset modules)
 pnpm bmad:init:interactive  # same installer, but prompts for tools and modules
+pnpm starter:supabase  # replace PostgreSQL + Adminer with a local Supabase stack
 ```
 
 Filter to a single workspace with `-F`:
@@ -414,7 +426,7 @@ git push origin main:refs/heads/deploy/stage main:refs/heads/deploy/prod
 
 - **CI** runs OWASP ZAP baseline DAST, `pnpm audit`, and CodeQL on every PR (see `.github/workflows/security.yml`). CodeQL also runs on every push to `main`, and is the only one that does — code scanning diffs a PR's alerts against the default branch's analysis, so that run is the baseline. The other three would only repeat on the merge commit what they already reported on the PR, so they carry `if: github.event_name != 'push'`. Those three are advisory — they report findings to the run summary and never fail the build, because a freshly-published advisory with no patch available should not block every PR in a template other people clone. `gitleaks` is the one blocking security job: a committed secret is already leaked and cannot be un-leaked by merging more slowly. (A Snyk step used to run here. It referenced `snyk/actions/node@master` — a moving branch, not even a tag — needed a `SNYK_TOKEN` this repo does not set, and was `continue-on-error`, so it was third-party code with repo access producing nothing. It was removed rather than pinned.)
 - **gitleaks** runs at three positions, all the same scanner: the pre-commit hook (staged index), GitHub push protection (server-side, on push), and CI (full commit history, **blocks the merge**). Each outer layer is strictly broader than the one inside it, so passing the hook says nothing about earlier commits on the branch — only the CI run is a statement about the branch. See [ADR-0018](docs/ADRs/0018-one-secret-scanner-three-positions.md).
-- **Dependabot version updates** ([`.github/dependabot.yml`](.github/dependabot.yml)) open grouped PRs weekly for four ecosystems: npm, GitHub Actions, uv (`scripts/`), and dev container features. No token and no setup. **They do not reach every pin.** Bump these by hand: everything in `.devcontainer/.env` (with `mise lock`), `.nvmrc`, `scripts/.python-version`, `node-version` in the workflows, `packageManager`, `overrides`, `peerDependencies`, the MCP servers in `.mcp.json`, `npx` versions in scripts, and the gitleaks image in `security.yml`. A Dependabot PR that moves `react`, `eslint`, `prettier` or `tailwindcss` leaves the matching exact `peerDependencies` behind and no gate catches it — update them in the same PR. See [ADR-0020](docs/ADRs/0020-dependabot-for-all-updates.md).
+- **Dependabot version updates** ([`.github/dependabot.yml`](.github/dependabot.yml)) open grouped PRs weekly for four ecosystems: npm, GitHub Actions, uv (`scripts/`), and dev container features. No token and no setup. **They do not reach every pin.** Bump these by hand: everything in `.devcontainer/.env` (with `mise lock`), `.nvmrc`, `scripts/.python-version`, `node-version` in the workflows, `packageManager`, `overrides`, `peerDependencies`, the MCP servers in `.mcp.json`, `npx` versions in scripts, `starters/supabase/package.json`, and the gitleaks image in `security.yml`. A Dependabot PR that moves `react`, `eslint`, `prettier` or `tailwindcss` leaves the matching exact `peerDependencies` behind and no gate catches it — update them in the same PR. See [ADR-0020](docs/ADRs/0020-dependabot-for-all-updates.md).
 - **Dependabot alerts** (repo → Security) stay on and remain the authoritative vulnerability watcher — `pnpm audit` in CI reports the same database but does not gate. **When an alert names a package in `overrides` (`pnpm-workspace.yaml`), fix the override by hand** — Dependabot does not edit that block — and bump its selector along with its target: the key is a range, so raising only the value leaves a selector that matches nothing and an override that enforces nothing. Not every rot raises an alert either — one of the four found in August 2026 was visible only to `pnpm audit` run by hand.
 - **GitHub Environments** gate `stage` and `prod` promotions behind required reviewers. They, branch protection, push protection, and Dependabot alerts are repository settings rather than files — all of them are written down in [`docs/repository-setup.md`](docs/repository-setup.md).
 - **Every binary the dev container downloads is version-pinned and integrity-checked** — but not by hand, and not in the Dockerfile. `mise.lock` pins each tool to an exact release asset URL + SHA256 for every platform, and verifies SLSA provenance where the publisher signs it; the Dockerfile deliberately carries no `curl`/`tar`/`sha256sum` blocks, because hand-maintained per-arch hashes are what drift. A mismatch fails the install rather than silently fetching different bytes. **To bump:** edit `.devcontainer/.env`, run `mise lock -p linux-x64,linux-arm64,macos-arm64,macos-x64`, and commit both files together — CI fails the PR if `mise.lock` is out of sync with the declared versions.
@@ -481,6 +493,7 @@ apps/web/                Next.js 16 app
 packages/ui/             Shared component primitives
 packages/types/          Shared TS types
 packages/config/         eslint, tsconfig, tailwind, prettier
+starters/                Optional parts; one command adds each to the project
 scripts/                 Python (UV) ad-hoc scripts + custom MCPs
 .devcontainer/           Codespaces config
 .github/                 CI, security, deploy workflows + Copilot instructions
@@ -492,6 +505,6 @@ docs/superpowers/        Design specs and implementation plans
 
 ## When extending the template (post-BMAD-init)
 
-1. **Adding a DB:** the `supabase` MCP is defined in `.mcp.json` and rejected by `disabledMcpjsonServers` in `.claude/settings.json` — drop it from that list and set `SUPABASE_ACCESS_TOKEN` / `SUPABASE_PROJECT_REF`. Add migrations apply steps in `deploy-dev.yml` / `promote.yml` (placeholders are already commented in).
+1. **Adding a DB:** the BMAD Architect chooses it and records the choice in the architecture document. For Supabase, run `pnpm starter:supabase` (see [Supabase starter](#supabase-starter)); it needs no account. For a hosted Supabase project only, the `supabase` MCP is defined in `.mcp.json` and rejected by `disabledMcpjsonServers` in `.claude/settings.json` — drop it from that list and set `SUPABASE_ACCESS_TOKEN` / `SUPABASE_PROJECT_REF`. Add migrations apply steps in `deploy-dev.yml` / `promote.yml` (placeholders are already commented in).
 2. **Adding another app:** create `apps/<name>/` matching the `apps/web/` shape. Add an `appRoot:` block to `amplify.yml` (the existing block has comments showing the multi-app pattern).
 3. **Adding shared code:** extract into `packages/<name>/` with its own `package.json` (`workspace:*`), an `eslint.config.mjs` extending the shared config, and a `tsconfig.json` extending the shared config.

@@ -24,9 +24,11 @@ The whole toolchain is declared in [`mise.toml`](mise.toml) and installed by [mi
 
 pnpm comes from Corepack (pinned by `packageManager`), Docker-in-Docker is available inside the container, and all 20 recommended VS Code extensions (ESLint, Prettier, Tailwind, Ruff, Java, Kotlin, Quarkus, rust-analyzer, CodeLLDB, Claude Code, Copilot Chat, ...) install automatically.
 
-> 🧭 **Start at <http://localhost:8081>** — a dashboard listing everything this container runs, with a live up/down dot per service. It's a container, not an editor plugin, so it works in Codespaces and any browser. New services appear by adding them to `forwardPorts` in [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) and running `pnpm dashboard:sync` — that works for any language, not just Node.
+> 🧭 **Start at <http://localhost:20012>** — a dashboard listing everything this container runs, with a live up/down dot per service. It's a container, not an editor plugin, so it works in Codespaces and any browser. New services appear by adding them to `forwardPorts` in [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json), publishing the port in [`docker-compose.yml`](.devcontainer/docker-compose.yml), and running `pnpm dashboard:sync` — that works for any language, not just Node.
 
-> 🗄️ **A PostgreSQL database is already running.** It starts with the container — nothing to install or launch. Connect from your code with `postgresql://postgres:postgres@db:5432/postgres`, or browse it in your browser at **<http://localhost:8080>** (server `db`, user `postgres`, password `postgres`). It is Postgres 17, matching what [Supabase](https://supabase.com) runs, so moving to hosted later changes only the host and password. Details in [AGENTS.md](AGENTS.md#database).
+> 🗄️ **A PostgreSQL database is already running.** It starts with the container — nothing to install or launch. Connect from your code with `postgresql://postgres:postgres@db:5432/postgres`, or browse it in your browser at **<http://localhost:20011>** (server `db`, user `postgres`, password `postgres`). It is Postgres 17, matching what [Supabase](https://supabase.com) runs, so moving to hosted later changes only the host and password. Details in [AGENTS.md](AGENTS.md#database).
+
+> 🔌 **Every address on your machine starts with the same three digits**, `PORT_BLOCK` in [`.devcontainer/.env`](.devcontainer/.env): the web app is at <http://localhost:20000> after `pnpm dev`. Two projects can run at the same time when each has its own block. In Codespaces, open the addresses from the **Ports** panel instead. Details, and what to do when a port is already in use, in [AGENTS.md](AGENTS.md#host-ports).
 
 > 🧩 **The editor will ask you one thing on first launch** — whether to use the workspace TypeScript version. Click **Allow**. That prompt, and every other first-run question (recommended extensions, the JVM servers' warm-up, the Python interpreter), is explained in [`docs/vscode-setup.md`](./docs/vscode-setup.md), along with what silently degrades if you dismiss one.
 
@@ -51,7 +53,13 @@ First boot takes ~10 minutes because that image is built from scratch; later sta
 pnpm rename:project
 ```
 
-This interactive script prompts for your new project name (e.g. `acme-app`), validates it (npm package-naming rules), and rewrites every `my-startup-template` and `@my-startup-template/*` reference across `package.json` files, configs, devcontainer, AGENTS.md, and this README. It then re-runs `pnpm install` to refresh the lockfile.
+This script asks for two things: your new project name (e.g. `acme-app`, npm package-naming rules) and your project's **port block**, a number from 201 to 326 that no other project on your machine uses (see [Host ports](AGENTS.md#host-ports)). To run it without questions, pass both:
+
+```bash
+pnpm rename:project --name acme-app --port-block <your-block>
+```
+
+It sets every host port to your block and rewrites every `my-startup-template` and `@my-startup-template/*` reference across `package.json` files, configs, devcontainer, AGENTS.md, and this README. It then re-runs `pnpm install` to refresh the lockfile.
 
 Commit the result:
 
@@ -97,7 +105,7 @@ Open the AI chat panel in your IDE (Claude Code in the bottom panel, or GitHub C
 Once your product takes shape:
 
 1. 📝 **Replace this README** with your project's actual README (description, usage, screenshots, etc.). Keep [`AGENTS.md`](./AGENTS.md) — that's the operational reference for both you and your AI agents.
-2. 🧹 **Drop the rename script** if you don't need it anymore: `rm scripts/rename-template.mjs` and remove the `rename:project` entry from `package.json` scripts.
+2. 🧹 **Drop the rename script** if you don't need it anymore: `rm scripts/rename-template.mjs scripts/rename-template.test.mjs`, remove the `rename:project` and `test:scripts` entries from `package.json` scripts, and remove the `Rename script tests` step from `.github/workflows/ci.yml`.
 3. ⚖️ **Customize the LICENSE** — currently MIT with `Bryan Hughes` as copyright holder; change to your own.
 
 ---

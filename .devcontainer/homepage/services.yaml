@@ -8,15 +8,15 @@
 
 - Services:
     - Next.js dev server:
-        href: http://localhost:3000
+        href: http://localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}00
         siteMonitor: http://app:3000
-        description: port 3000 — process in the workspace container
+        description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}00 — port 3000, process in the workspace container
     - PostgreSQL:
-        description: port 5432 — container `db`
+        description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}10 — port 5432, container `db`
     - Adminer (database UI):
-        href: http://localhost:8080
+        href: http://localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}11
         siteMonitor: http://adminer:8080
-        description: port 8080 — container `adminer`
+        description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}11 — port 8080, container `adminer`
 
 # Hand-authored groups, appended verbatim by scripts/generate-dashboard.mjs.
 # The generator owns only the `Services` group above, so nothing here is ever

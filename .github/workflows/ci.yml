@@ -135,6 +135,9 @@ jobs:
       - name: Dashboard in sync with forwarded ports
         run: pnpm verify:dashboard
 
+      - name: Rename script tests
+        run: pnpm test:scripts
+
       - name: Lint + Typecheck + Build + Test
         run: pnpm turbo run lint typecheck build test
 

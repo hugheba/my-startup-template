@@ -18,6 +18,7 @@
     "lint:md:fix": "markdownlint-cli2 --fix",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:scripts": "node --test scripts/rename-template.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "clean": "turbo run clean && rm -rf node_modules .turbo",

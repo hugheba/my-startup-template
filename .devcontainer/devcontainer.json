@@ -107,6 +107,13 @@
   //             Omit it for non-HTTP services, which then render as
   //             informational tiles — a browser link to Postgres is noise.
   //
+  // THESE ARE CONTAINER PORTS, NOT HOST PORTS. On your own machine use the ports
+  // that docker-compose.yml publishes (localhost:<PORT_BLOCK>NN; see AGENTS.md,
+  // "Host ports"). This list is what makes the ports reachable in Codespaces,
+  // where a published port does not reach your browser. Local VS Code reads it
+  // too, so it also opens a second address with the container port number, or
+  // another free number when that one is busy. The devcontainer CLI ignores it.
+  //
   // portsAttributes keys must match the forwardPorts entry EXACTLY, including
   // the `service:` prefix — "8080" and "adminer:8080" are different keys, and a
   // mismatch loses the label rather than warning.

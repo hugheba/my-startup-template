@@ -6,6 +6,9 @@
 # directly bypasses the manifest, so it fails fast at the Dockerfile's guard.
 #
 # See AGENTS.md, "Toolchain (mise)".
+#
+# HOST PORTS are `127.0.0.1:${PORT_BLOCK:-200}NN:<container port>`. PORT_BLOCK is
+# in .devcontainer/.env; what each NN means is in AGENTS.md, "Host ports".
 
 services:
   app:
@@ -63,6 +66,11 @@ services:
     # VS Code reports a container that "stopped unexpectedly".
     command: sleep infinity
 
+    # Published here, not left to VS Code port forwarding: the devcontainer CLI
+    # does not forward ports, so this is the one route that works in both.
+    ports:
+      - '127.0.0.1:${PORT_BLOCK:-200}00:3000'
+
     # GORTEX_TELEMETRY is deliberately NOT here — it is `ENV` in the Dockerfile.
     # A compose value implies per-environment tunability and silently does not
     # apply to anyone running the image outside this file. Settings that must
@@ -117,10 +125,10 @@ services:
     # 0.0.0.0 and, on some setups, punches through the host firewall — an open
     # Postgres on the network with a password of "postgres".
     ports:
-      - '127.0.0.1:5432:5432'
+      - '127.0.0.1:${PORT_BLOCK:-200}10:5432'
 
   # ---------------------------------------------------------------------------
-  # Adminer — web UI for the database, at http://localhost:8080
+  # Adminer — web UI for the database, at http://localhost:20011
   # ---------------------------------------------------------------------------
   # A container rather than an editor extension, so it works the same in
   # Codespaces, in the browser, and for anyone not using VS Code — and carries
@@ -139,13 +147,13 @@ services:
       # hostname on the default network.
       ADMINER_DEFAULT_SERVER: db
     ports:
-      - '127.0.0.1:8080:8080'
+      - '127.0.0.1:${PORT_BLOCK:-200}11:8080'
     depends_on:
       db:
         condition: service_healthy
 
   # ---------------------------------------------------------------------------
-  # Homepage — the dev springboard at http://localhost:8081
+  # Homepage — the dev springboard at http://localhost:20012
   # ---------------------------------------------------------------------------
   # One page listing everything this stack runs, so a newcomer does not have to
   # read docker-compose.yml to find the database UI. A container rather than an
@@ -164,14 +172,15 @@ services:
       # devcontainer forwards a sidecar with `"service:port"`, and VS Code hands
       # the forward the SAME number on the host side, so `homepage:3000` and the
       # dev server's 3000 would fight over one local port and one of them would
-      # silently land somewhere else. Moving Homepage to 8081 internally means
-      # host and container ports match everywhere and the URL in the docs is the
-      # URL in every environment.
+      # silently land somewhere else. So Homepage listens on 8081 internally.
       #
       # Undocumented but supported: the image is a Next.js standalone server,
       # which honours PORT. Verified against this pinned digest — it binds 8081
       # and nothing on 3000.
       PORT: 8081
+      # Homepage replaces {{HOMEPAGE_VAR_*}} in its config files, so the tile
+      # links follow PORT_BLOCK without a regeneration.
+      HOMEPAGE_VAR_PORT_BLOCK: ${PORT_BLOCK:-200}
       # Homepage refuses any request whose Host header it does not recognise,
       # rendering "Error: Host validation failed" instead of the dashboard. It
       # is a DNS-rebinding protection, and it is aimed at internet-exposed
@@ -180,11 +189,10 @@ services:
       # `*` disables it, and that is deliberate here rather than lazy. An
       # explicit list CANNOT be written for this container, because the host you
       # reach it on is not knowable when this file is committed:
-      #   - locally           localhost:8081
+      #   - locally           localhost:<PORT_BLOCK>12
       #   - Codespaces        <name>-8081.app.github.dev, generated per codespace
-      #   - port conflict     whatever local port VS Code falls back to when
-      #                       Docker already holds 8081
-      # A hardcoded list is wrong in two of those three, and it fails as a blank
+      #   - VS Code forward   localhost:8081, or another port when 8081 is busy
+      # A hardcoded list is wrong in some of those, and it fails as a blank
       # error page that names nothing — which is exactly how this was found.
       #
       # What is given up is small: this service is published on 127.0.0.1 only
@@ -208,14 +216,8 @@ services:
       # and it hands a dashboard read/write control over every container on the
       # host — including the one you are working in. The tiles are declared in
       # services.yaml instead; see homepage/docker.yaml to opt in.
-    # Host and container port are deliberately the SAME number here, as they are
-    # for db and adminer. Two different routes reach these sidecars — Docker's
-    # published port and VS Code's devcontainer forward — and they only agree on
-    # one URL if the two halves match. `8081:3000` would make Docker publish on
-    # 8081 while the forward of `homepage:3000` arrives on 3000, and which one
-    # you got would depend on how you opened it.
     ports:
-      - '127.0.0.1:8081:8081'
+      - '127.0.0.1:${PORT_BLOCK:-200}12:8081'
 
 volumes:
   claude-config:

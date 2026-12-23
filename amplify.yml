@@ -31,9 +31,11 @@ applications:
           commands:
             # Build-time env validation runs at module load, so required
             # env vars must exist at build time. Write Amplify's env vars
-            # to `apps/web/.env.production`, keyed by `.env.example` so
-            # we only emit vars this app actually declares.
-            - KEYS=$(grep -E '^[A-Z_][A-Z0-9_]*=' .env.example | cut -d= -f1 | paste -sd '|' -)
+            # to `apps/web/.env.production`, keyed by the root and the app
+            # `.env.example` so we only emit vars this app actually declares.
+            # Server code reads them from that file; Amplify does not give
+            # console variables to the running app.
+            - KEYS=$(grep -hE '^[A-Z_][A-Z0-9_]*=' .env.example apps/web/.env.example | cut -d= -f1 | paste -sd '|' -)
             - env | grep -E "^(${KEYS})=" >> apps/web/.env.production || true
             # `pnpm turbo run build --filter=web` runs the `build` task
             # for the `web` workspace, content-hashing inputs and
@@ -61,6 +63,7 @@ applications:
 #
 # To add another app (e.g. apps/admin), copy the block above, change:
 #   - appRoot: apps/admin
+#   - env files: apps/admin/.env.example and apps/admin/.env.production
 #   - artifacts.baseDirectory: apps/admin/.next
 #   - cache.paths: include apps/admin/.next/cache/**/*
 #   - build command: pnpm turbo run build --filter=admin

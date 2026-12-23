@@ -364,7 +364,7 @@ Vitest runs in `apps/web` only — today it is the only workspace with code. The
 | `.env.production`        | gitignored | written by `amplify.yml` at build time       |
 | Vercel/Amplify console   | external   | production + preview secrets                 |
 
-`apps/web/.env.example` is the canonical list of required env vars for the web app. The `amplify.yml` build phase writes whichever of those vars are set in the Amplify environment to `apps/web/.env.production` at build time, so build-time env validation (zod, etc.) works.
+`apps/web/.env.example` is the canonical list of required env vars for the web app. The `amplify.yml` build phase writes whichever of those vars (and those in the root `.env.example`) are set in the Amplify environment to `apps/web/.env.production` at build time, so build-time env validation (zod, etc.) works and server code can read them at runtime. That file ships with the build, so [AWS advises against putting secrets in it](https://docs.aws.amazon.com/amplify/hosting/userguide/ssr-environment-variables.html): anyone who can read the deployment artifacts can read them. `build` in `turbo.json` lists `.env*` as inputs because Turborepo ignores gitignored files by default, and without it a changed value restores the old build from the cache.
 
 **Never** put a secret behind a `NEXT_PUBLIC_*` prefix — those vars are inlined into the client bundle at build time and end up shipped to every browser.
 

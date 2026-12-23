@@ -25,12 +25,12 @@
 ARG BASE_IMAGE_TAG
 ARG BASE_IMAGE_DIGEST
 
-# PORT_BLOCK shares .devcontainer/.env with the pins but does not change the
-# image. Without this stage, a new block invalidates the `mise install` layer
+# PORT_BLOCK and COMPOSE_PROFILES share .devcontainer/.env with the pins but do
+# not change the image. Without this stage, a new value invalidates the `mise install` layer
 # below and every layer after it: a full rebuild and a second ~9 GB image.
 FROM mcr.microsoft.com/devcontainers/base:${BASE_IMAGE_TAG}@${BASE_IMAGE_DIGEST} AS pins
 COPY .devcontainer/.env /all.env
-RUN sed '/^PORT_BLOCK=/d' /all.env > /pins.env
+RUN sed -E '/^(PORT_BLOCK|COMPOSE_PROFILES)=/d' /all.env > /pins.env
 
 FROM mcr.microsoft.com/devcontainers/base:${BASE_IMAGE_TAG}@${BASE_IMAGE_DIGEST}
 

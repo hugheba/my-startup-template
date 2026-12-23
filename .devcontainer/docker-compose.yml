@@ -81,14 +81,20 @@ services:
     # app container come up while Postgres is still doing first-boot initdb,
     # so the first query of a session fails and the second succeeds — the kind
     # of intermittent failure nobody reproduces on demand.
+    #
+    # `required: false` lets `app` start when the `postgres` profile is off. When
+    # it is on, `app` still waits.
     depends_on:
       db:
         condition: service_healthy
+        required: false
 
   # ---------------------------------------------------------------------------
   # Postgres — the application database
   # ---------------------------------------------------------------------------
   db:
+    # On by default: COMPOSE_PROFILES in .devcontainer/.env.
+    profiles: [postgres]
     # Digest-pinned; the tag beside it is for the reader. Both live in
     # .devcontainer/.env, and `pnpm verify:deps` fails the build if this ever
     # becomes a bare tag.
@@ -140,6 +146,7 @@ services:
   # PLUGINS — they need mounting into /var/www/html/plugins-enabled, so adding
   # one of those datastores later is a real step, not a free ride.
   adminer:
+    profiles: [postgres]
     image: adminer:${ADMINER_IMAGE_TAG}@${ADMINER_IMAGE_DIGEST}
     environment:
       # Pre-fills the login form's server field so the only thing to type is

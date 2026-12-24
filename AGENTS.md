@@ -368,6 +368,19 @@ It does not know other hosts. If you deploy somewhere else, add that host to `is
 
 **A pull request that changes a tracker, a service or a form field changes the policy and `POLICY_VERSION` too.** The policy says only what the code and the services really do.
 
+### Analytics and consent
+
+**There is no tracker until you set `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC_POSTHOG_HOST`** ([`apps/web/.env.example`](apps/web/.env.example)). Then the site shows the banner, and the policy describes PostHog. If you will never use analytics, delete those parts of the page, because their placeholders stop a production build too.
+
+- **[`lib/analytics.ts`](apps/web/lib/analytics.ts) is the only module that may load PostHog**, and it does so only after Accept. Send your own events from that module, with no name, email, address or typed text in them. Keep such data out of page paths too: parameters are removed, paths are not.
+- **Replay hides everything in form elements, but it shows the rest of the page as the visitor sees it.** Add the class `ph-no-capture` to an element that shows personal data, for example an account page.
+- **The choice is stored in the visitor's browser** with its date and `POLICY_VERSION`. Your side has no copy.
+- **When you add a tracker or a purpose, set `CONSENT_VERSION` to the new `POLICY_VERSION`.** Each visitor is then asked again. Leave it alone for other policy changes.
+- **Another tracker** needs the same treatment in the same module: load after Accept, stop and delete on withdrawal, and a check in the browser test.
+- **[`e2e/privacy.e2e.ts`](apps/web/e2e/privacy.e2e.ts) proves this in CI** in a real browser, against a stub. To run it: `pnpm -F web exec playwright install --with-deps --only-shell chromium` once, then `pnpm -F web test:e2e`.
+
+### What a project adds
+
 The footer in the root layout links the policy on every page. A project adds the rest when it needs it:
 
 - **A form that collects personal data:** link `/privacy` next to the submit button, and describe the fields in the policy.

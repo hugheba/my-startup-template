@@ -59,3 +59,5 @@ allowBuilds:
   # `prepare` script already does. The binary comes from a per-platform
   # optionalDependency, not from this script — nothing is lost by denying it.
   lefthook: false
+  # A dependency of posthog-js. Its postinstall only prints a request for donations.
+  core-js: false

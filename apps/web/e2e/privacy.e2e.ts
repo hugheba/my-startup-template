@@ -39,8 +39,8 @@ async function watchPostHog(page: Page) {
     Object.defineProperty(navigator, 'userAgentData', { value: undefined });
   });
   page.on('response', async (response) => {
-    if (response.request().resourceType() !== 'script' || response.url().startsWith(POSTHOG))
-      return;
+    if (response.request().resourceType() !== 'script') return;
+    if (new URL(response.url()).origin === POSTHOG) return;
     const code = await response.text().catch(() => '');
     if (code.includes(LIBRARY_MARK)) seen.libraryLoaded = true;
   });

@@ -166,6 +166,45 @@ test('after Accept, PostHog runs; off again stops it and deletes its data', asyn
   expect(seen.requests).toEqual([]);
 });
 
+test('the not-found page and the error page have the policy link and the control', async ({
+  page,
+}) => {
+  await watchPostHog(page);
+  const expectControls = async () => {
+    await expect(footer(page).getByRole('link', { name: 'Privacy policy' })).toBeVisible();
+    await footer(page).getByRole('button', { name: 'Turn off analytics' }).click();
+    await expect(footer(page)).toContainText('Analytics is off.');
+    expect((await stored(page)).cookies).toEqual([]);
+  };
+  const accept = async () => {
+    await banner(page).getByRole('button', { name: 'Accept' }).click();
+    await expect.poll(async () => (await stored(page)).cookies).not.toEqual([]);
+  };
+
+  expect((await page.goto('/no-such-page'))?.status()).toBe(404);
+  await accept();
+  await expectControls();
+
+  // The template has no page that fails, so put a server error in the place of a heading.
+  await page.route('**/privacy?_rsc=*', async (route) => {
+    // This request comes from Node, which does not know the mapped host name.
+    const url = new URL(route.request().url());
+    url.hostname = 'localhost';
+    const response = await route.fetch({ url: url.href });
+    const body = (await response.text()).replace(
+      '"children":"Privacy policy"',
+      '"children":"$Lfff"',
+    );
+    await route.fulfill({ response, body: `${body}fff:E{"digest":"e2e"}\n` });
+  });
+  await page.goto('/');
+  await footer(page).getByRole('button', { name: 'Change analytics choice' }).click();
+  await accept();
+  await footer(page).getByRole('link', { name: 'Privacy policy' }).click();
+  await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+  await expectControls();
+});
+
 test('turning analytics off in one tab stops the other tab', async ({ context }) => {
   const [first, second] = [await context.newPage(), await context.newPage()];
   const seen = await watchPostHog(first);
@@ -189,20 +228,24 @@ test('Global Privacy Control keeps analytics off, also after an earlier Accept',
   page,
 }) => {
   const seen = await watchPostHog(page);
-  await page.addInitScript(
-    ([key, record]) => {
-      Object.defineProperty(navigator, 'globalPrivacyControl', { value: true });
-      localStorage.setItem(key, record);
-    },
-    [CHOICE_KEY, JSON.stringify({ choice: 'on', policyVersion: POLICY_VERSION })] as const,
-  );
   await page.goto('/');
+  await banner(page).getByRole('button', { name: 'Accept' }).click();
+  await expect.poll(async () => (await stored(page)).cookies).not.toEqual([]);
+
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true });
+  });
+  await page.goto('/');
+  // PostHog is not loaded now, so our own code must delete what the earlier visit left.
+  Object.assign(seen, { requests: [], bodies: [], libraryLoaded: false });
   await lookAround(page);
 
   await expect(banner(page)).toBeHidden();
   await expect(footer(page)).toContainText('your browser sends Global Privacy Control');
   expect(seen).toEqual({ requests: [], bodies: [], libraryLoaded: false });
-  expect((await stored(page)).cookies).toEqual([]);
+  const { storage, cookies } = await stored(page);
+  expect(cookies).toEqual([]);
+  expect(storage.map(([key]) => key)).toEqual([CHOICE_KEY]);
 });
 
 test('a choice made before the last new tracker or purpose is asked again', async ({ page }) => {

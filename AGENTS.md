@@ -381,7 +381,7 @@ It does not know other hosts. If you deploy somewhere else, add that host to `is
 
 ### What a project adds
 
-The footer in the root layout links the policy on every page. A project adds the rest when it needs it:
+The footer in the root layout links the policy on every page. `global-error.tsx` replaces that layout after an error, so it has its own copy of the banner and the footer. A project adds the rest when it needs it:
 
 - **A form that collects personal data:** link `/privacy` next to the submit button, and describe the fields in the policy.
 - **Accounts:** link `/privacy` at sign-up. Let a user, or an administrator, export and delete all data of that user, including files and copies at other services. Answer each request within one month.

@@ -350,6 +350,30 @@ Vitest runs in `apps/web` only — today it is the only workspace with code. The
 
 **`turbo run test` exits 0 when no workspace defines a `test` script.** It prints `Tasks: 0 successful, 0 total` and the required check goes green having run nothing. That is how this repo shipped a `Test` gate that had never executed a test. If you delete the last `test` script, the gate does not turn red — it goes quiet.
 
+## Privacy
+
+**`/privacy` is a draft with `[[placeholders]]`, and a production build stops while one is left.** Fill each one with a fact, or delete the sentence if it does not apply, and get the text reviewed by a qualified person. The page is [`privacy/page.tsx`](<apps/web/app/(marketing)/privacy/page.tsx>); its date is `POLICY_VERSION` in [`privacy-policy.ts`](apps/web/lib/privacy-policy.ts).
+
+The check is [`privacy-guard.ts`](apps/web/lib/privacy-guard.ts), called from `next.config.ts` because both hosts run `next build`:
+
+| Build                                                                 | With placeholders |
+| --------------------------------------------------------------------- | ----------------- |
+| `pnpm dev`, a local `pnpm build`, CI                                  | works             |
+| Vercel, preview (`VERCEL_ENV` is not `production`)                    | works             |
+| Vercel, production                                                    | **stops**         |
+| Amplify, `deploy/dev`, `deploy/stage` or a pull request preview       | works             |
+| Amplify, every other branch, because Amplify does not name production | **stops**         |
+
+It does not know other hosts. If you deploy somewhere else, add that host to `isPublicBuild`. The three variables that it reads are in `env` of the `build` task in `turbo.json`: without that, Turborepo hides them from the build and can restore a preview build for production.
+
+**A pull request that changes a tracker, a service or a form field changes the policy and `POLICY_VERSION` too.** The policy says only what the code and the services really do.
+
+The footer in the root layout links the policy on every page. A project adds the rest when it needs it:
+
+- **A form that collects personal data:** link `/privacy` next to the submit button, and describe the fields in the policy.
+- **Accounts:** link `/privacy` at sign-up. Let a user, or an administrator, export and delete all data of that user, including files and copies at other services. Answer each request within one month.
+- **Accounts or sales:** add terms of service, and link them at sign-up and checkout. The template has none, because the text depends on what you sell.
+
 ## Secrets management
 
 **Where secrets go:**

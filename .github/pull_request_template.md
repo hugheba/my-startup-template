@@ -9,6 +9,7 @@
 - [ ] `pnpm build`
 - [ ] `pnpm test` (if tests exist for the touched areas)
 - [ ] Manual smoke test (describe)
+- [ ] If this changes a tracker, a service or a form field: `/privacy` and `POLICY_VERSION` change too
 
 ## Related
 

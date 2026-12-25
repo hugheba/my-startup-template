@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { AnalyticsBanner } from '@/components/analytics-consent';
 import { SiteFooter } from '@/components/site-footer';
 
 import './globals.css';
@@ -13,7 +14,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen antialiased">
-        {children}
+        <AnalyticsBanner />
+        <div id="content" tabIndex={-1}>
+          {children}
+        </div>
         <SiteFooter />
       </body>
     </html>

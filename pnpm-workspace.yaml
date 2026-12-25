@@ -48,6 +48,8 @@ nodeLinker: hoisted
 overrides:
   'postcss@<8.5.25': '8.5.25'
   'brace-expansion@>=2.0.0 <5.0.9': '5.0.9'
+  # From posthog-js. GitHub calls 0.4.9 fixed; Snyk still reports a hang in unzip.
+  'fflate@<0.8.4': '0.8.4'
 
 # Dependency lifecycle scripts are blocked by default and `strictDepBuilds`
 # defaults to true, so an unreviewed one FAILS the install rather than warning.
@@ -59,3 +61,5 @@ allowBuilds:
   # `prepare` script already does. The binary comes from a per-platform
   # optionalDependency, not from this script — nothing is lost by denying it.
   lefthook: false
+  # A dependency of posthog-js. Its postinstall only prints a request for donations.
+  core-js: false

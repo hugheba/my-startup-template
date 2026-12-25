@@ -77,7 +77,12 @@ export async function syncAnalytics(): Promise<void> {
   if (!token || !host) return;
 
   if (analyticsState() !== 'on') {
-    posthog?.opt_out_capturing();
+    if (posthog) {
+      // The opt-out stops new events only: PostHog still sends what waits for a retry.
+      // It checks this flag before every request, so from here on nothing leaves.
+      posthog.__loaded = false;
+      posthog.opt_out_capturing();
+    }
     removePostHogStorage();
     return;
   }
@@ -115,19 +120,32 @@ export async function syncAnalytics(): Promise<void> {
       // These ask the visitor for text.
       disable_surveys: true,
       disable_conversations: true,
-      disable_product_tours: true,
+      // Without an answer here, the settings of the PostHog project can turn these on.
+      capture_performance: false,
+      capture_heatmaps: false,
+      capture_dead_clicks: false,
+      // For console logs the project setting wins over `false`, so drop every entry.
+      logs: { beforeSend: () => null },
       session_recording: {
         maskAllInputs: true,
         // maskAllInputs leaves out file names, checked boxes and editable elements.
         blockSelector: 'input, textarea, select, [contenteditable]',
         recordHeaders: false,
         recordBody: false,
+        captureCanvas: { recordCanvas: false },
         maskCapturedNetworkRequestFn: (request) => ({
           ...request,
           name: request.name?.replace(/[?#].*$/, ''),
         }),
       },
     });
+  } else if (!posthog.__loaded) {
+    posthog.__loaded = true;
+    // PostHog still has the deleted identifier in memory. A reset right after the
+    // opt-out could send a request, so it waits until here.
+    // shortcut: an event that failed just before the opt-out can still follow a quick new
+    // Accept; needs a way to empty PostHog's retry queue.
+    posthog.reset(true);
   }
   posthog.opt_in_capturing({ captureEventName: false });
 }

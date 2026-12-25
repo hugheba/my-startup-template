@@ -53,7 +53,7 @@ export default function Page() {
           </p>
           <ul>
             <li>the address of each page you view and of the page that sent you here</li>
-            <li>your clicks, scrolling and mouse movement, and how fast pages load</li>
+            <li>your clicks, scrolling and mouse movement</li>
             <li>
               a replay of your visit, which shows the pages as you see them, but not what you enter
               in a form

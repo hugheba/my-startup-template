@@ -491,11 +491,27 @@ create. Never document anything inside that file; it belongs here.
 
 **Its hooks hardcode the version-pinned binary**
 (`~/.local/share/mise/installs/github-zzet-gortex/<version>/gortex`) rather than the bare shim the other
-adapters use, so a routine `GORTEX_VERSION` bump in `.devcontainer/.env` points all eight
+adapters use, so a routine `GORTEX_VERSION` bump in `.devcontainer/.env` points all of its
 hooks at a directory that no longer exists. **A container rebuild repairs them; an in-place
 `mise install` does not** — re-run `gortex install --agents claude-code` if a bump landed without a
 rebuild. Do **not** run `gortex upgrade --run`, which `gortex doctor` suggests: it re-installs the binary
 through its own detected install method and fights the mise pin.
+
+**A `GORTEX_VERSION` bump can upgrade the index store, and that is one-way.** The store is in the
+`gortex-store` volume. The first start upgrades it in place and saves the old one beside it as
+`store.sqlite.v<schema>.backup`. Until that is done, `gortex daemon status` says `repo_loading` and
+agents are told to try again. To go back, rebuild with the old version. Notes and memories stay in both
+cases:
+
+- **0.63.0** drops the upgraded store without a message and builds the index again.
+- **A later version**, such as 0.64.14, refuses the upgraded store, so its daemon does not start. Delete the
+  index in the container, then start again:
+
+```bash
+gortex daemon stop
+rm -f ~/.gortex/store/store.sqlite ~/.gortex/store/store.sqlite-wal ~/.gortex/store/store.sqlite-shm
+bash .devcontainer/scripts/devcontainer-phase.sh poststart
+```
 
 Anything the **editor** spawns runs from the extension host's cwd, not the workspace, so a mise shim
 finds no config and exits — which is why `github:zzet/gortex` is in the Dockerfile's `mise use -g` list

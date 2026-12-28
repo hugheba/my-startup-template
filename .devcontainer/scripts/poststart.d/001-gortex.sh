@@ -8,6 +8,8 @@ set -uo pipefail
 
 REPO_ROOT="${REPO_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 
+TRACK_LOG="$HOME/.gortex/cache/track.log"
+
 apply() {
   cd "$REPO_ROOT" || return 1
 
@@ -40,8 +42,12 @@ apply() {
   #
   # `start --detach` returns while the daemon still opens or upgrades its store,
   # and until that is done `track` is refused (exit 75) and the repo is dropped
-  # from the config again. --loading-wait makes it wait for its turn.
-  nohup gortex track --loading-wait 15m "$REPO_ROOT" >/dev/null 2>&1 &
+  # from the config again. --loading-wait makes it wait for its turn. `check`
+  # reports a failure from the log, because nobody waits for the exit code.
+  trap '' HUP # set before the fork, so track outlives the terminal that ran this
+  (
+    gortex track --loading-wait 15m "$REPO_ROOT" || echo "track failed (exit $?)"
+  ) >"$TRACK_LOG" 2>&1 &
 }
 
 check() {
@@ -85,6 +91,8 @@ check() {
   # directory of a connected agent, tracked or not.
   if [[ "$out" == *"│ $(basename "$REPO_ROOT") "* ]]; then
     echo "gortex-tracked: PASS ($(basename "$REPO_ROOT"))"
+  elif grep -qs '^track failed' "$TRACK_LOG"; then
+    echo "gortex-tracked: FAIL ($(tail -n 1 "$TRACK_LOG"), see $TRACK_LOG)"
   else
     echo "gortex-tracked: WARN (not yet tracked — indexing runs in background)"
   fi

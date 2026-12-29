@@ -58,7 +58,7 @@ It will walk you through the brainstorm → PRD → architecture phases.
 | Linting         | ESLint 9 flat config                                           |
 | Formatting      | Prettier 3                                                     |
 | Git hooks       | lefthook + commitlint (conventional commits)                   |
-| Tests           | Vitest (`apps/web` only — see Testing)                         |
+| Tests           | Vitest + Playwright (`apps/web` only — see Testing)            |
 | Python          | Python 3.14 + UV (in `scripts/`)                               |
 
 ## Monorepo conventions
@@ -286,7 +286,10 @@ pnpm build             # turbo run build (cached)
 pnpm lint              # eslint via turbo
 pnpm lint:fix
 pnpm typecheck         # tsc --noEmit via turbo
-pnpm test              # turbo run test
+pnpm test              # unit + integration tests, without coverage
+pnpm test:unit         # unit tests + coverage limits
+pnpm test:integration
+pnpm test:e2e          # builds the app, then runs the browser tests
 pnpm format            # prettier --write .
 pnpm format:check
 pnpm lint:md           # markdownlint-cli2 (config: .markdownlint-cli2.jsonc)
@@ -337,7 +340,20 @@ uv add --dev <package> # add a dev dep
 
 ## Testing
 
-Vitest runs in `apps/web` only — today it is the only workspace with code. The one exception is `pnpm test:scripts`, which tests the rename script with Node's own test runner. `pnpm test` (→ `turbo run test`) is part of the required `Lint + Typecheck + Build + Test` check.
+**Each feature or fix comes with unit, integration and end-to-end tests.** If one level does not apply, the pull request says why. **A fix has a test that fails without the fix.**
+
+| Level       | File name                     | Command                 | CI check            | What it replaces                              |
+| ----------- | ----------------------------- | ----------------------- | ------------------- | --------------------------------------------- |
+| Unit        | `*.test.ts(x)`                | `pnpm test:unit`        | `Unit tests`        | everything outside the module, when it helps  |
+| Integration | `*.integration.test.ts(x)`    | `pnpm test:integration` | `Integration tests` | only what is outside this repo (network, …)   |
+| End-to-end  | `*.e2e.ts` in `apps/web/e2e/` | `pnpm test:e2e`         | `End-to-end tests`  | only outside services; real build and browser |
+
+- **Coverage limits are in [`apps/web/vitest.config.ts`](apps/web/vitest.config.ts):** 80% for all files together, and 90% for each line of `CRITICAL`, in lines, statements, branches and functions. Only unit tests count. A source file without a test counts as 0%.
+- **Code for payment, sign-in, permissions or personal data goes in `CRITICAL`**, in the pull request that adds it.
+- **Limits only go up. Only the owner approves a new entry in `coverage.exclude`.** Below a limit, write a test that checks behaviour. Never lower the limit, exclude the file or add an ignore comment.
+- **The first code in another workspace brings its own tests and limits.** Today only `apps/web` has code, and coverage does not see the other workspaces, nor the tools in `scripts/`. `pnpm test:scripts` tests the rename script with Node's own test runner.
+- To run one file: `pnpm -F web exec vitest run lib/utils`. With coverage, a part of the tests is always below the limits.
+- To use this setup in another project: [`docs/test-checks.md`](docs/test-checks.md). Why it is like this: [ADR-0023](docs/ADRs/0023-three-test-levels-and-coverage-limits.md).
 
 - Tests sit **beside** what they cover: `lib/utils.ts` → `lib/utils.test.ts`, `components/ui/button.tsx` → `components/ui/button.test.tsx`. No separate `__tests__/` tree.
 - Import `describe` / `it` / `expect` from `vitest` explicitly. `globals` stays **false** — it keeps a test file's dependencies visible and ESLint's `no-undef` honest.
@@ -346,9 +362,9 @@ Vitest runs in `apps/web` only — today it is the only workspace with code. The
   - `resolve.alias` for `@/*` — Vite does not read tsconfig `paths`, so every `@/lib/utils` import inside a component fails to resolve. It is a second home for that mapping; change both together.
   - [`vitest.setup.ts`](apps/web/vitest.setup.ts) calls `cleanup()` in `afterEach` by hand, because Testing Library only self-registers that when `globals` is true. Without it, renders accumulate in one `document.body` and `getByRole` starts throwing "found multiple elements" in whichever test runs second.
 - Assert **behaviour that can break**, not the implementation restated. The existing tests each guard a named failure mode in a comment — `asChild` silently ceasing to render links, a dropped `ref` mispositioning every Radix overlay, a caller's `className` losing to a variant class. A test that cannot fail is worse than no test, because it reports coverage it does not provide.
-- To add a runner to another workspace: add `vitest` (exact-pinned, per the section above) and a `"test": "vitest run"` script. `turbo.json` already declares the task — nothing changes there. A workspace rendering components also needs the jsdom setup above; one that does not can stay zero-config.
+- To add a runner to another workspace: add `vitest` and `@vitest/coverage-v8` (the same exact version), the scripts `test`, `test:unit` and `test:integration`, and the `projects` and `coverage` parts of the web config. CI runs them without a change. A workspace rendering components also needs the jsdom setup above.
 
-**`turbo run test` exits 0 when no workspace defines a `test` script.** It prints `Tasks: 0 successful, 0 total` and the required check goes green having run nothing. That is how this repo shipped a `Test` gate that had never executed a test. If you delete the last `test` script, the gate does not turn red — it goes quiet.
+**`turbo run test` exits 0 when no workspace defines a `test` script.** It prints `Tasks: 0 successful, 0 total` and a check goes green having run nothing. That is how this repo shipped a `Test` gate that had never executed a test. So CI uses `pnpm -r` for the three test commands, which fails when no workspace has the script; Vitest and Playwright fail when they find no test. Do not add `passWithNoTests`.
 
 ## Privacy
 
@@ -379,7 +395,7 @@ It does not know other hosts. If you deploy somewhere else, add that host to `is
 - **The choice is stored in the visitor's browser** with its date and `POLICY_VERSION`. Your side has no copy.
 - **When you add a tracker or a purpose, set `CONSENT_VERSION` to the new `POLICY_VERSION`.** Each visitor is then asked again. Leave it alone for other policy changes.
 - **Another tracker** needs the same treatment in the same module: load after Accept, stop and delete on withdrawal, and a check in the browser test.
-- **[`e2e/privacy.e2e.ts`](apps/web/e2e/privacy.e2e.ts) proves this in CI** in a real browser, against a stub. To run it: `pnpm -F web exec playwright install --with-deps --only-shell chromium` once, then `pnpm -F web test:e2e`.
+- **[`e2e/privacy.e2e.ts`](apps/web/e2e/privacy.e2e.ts) proves this in CI** in a real browser, against a stub. To run it: `pnpm -F web exec playwright install --with-deps --only-shell chromium` once, then `pnpm test:e2e`.
 
 ### What a project adds
 

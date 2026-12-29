@@ -52,7 +52,7 @@ it('sends nothing until Accept, and stops and deletes its data after "Turn off a
   // PostHog notices this visit, so the silence after "Turn off" below means something.
   network.mockClear();
   await visit('/two');
-  expect(events()).toBeGreaterThan(0);
+  await vi.waitFor(() => expect(events()).toBeGreaterThan(0), 5000);
   // PostHog writes its cookie with a delay.
   await vi.waitFor(() => expect(document.cookie).toContain('ph_phc_test_posthog'), 5000);
 

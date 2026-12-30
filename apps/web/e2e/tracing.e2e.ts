@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 
 import { expect, test } from '@playwright/test';
 
-import { COLLECTOR_PORT, TRACED_PORT } from '../playwright.config';
+import { COLLECTOR_PORT, PORT, TRACED_PORT } from '../playwright.config';
 
 /* The production build, with a collector that keeps what it gets. */
 
@@ -21,7 +21,6 @@ const VISIT = {
 
 test('sends traces only to our address, without the private parts of a request', async ({
   request,
-  baseURL,
 }) => {
   const received: { url?: string; body: string }[] = [];
   const collector = createServer((req, res) => {
@@ -35,7 +34,8 @@ test('sends traces only to our address, without the private parts of a request',
   await new Promise<void>((done) => collector.listen(COLLECTOR_PORT, '127.0.0.1', done));
 
   // Both servers get the same requests. Only the second one has TRACING_COLLECTOR_URL.
-  for (const server of [baseURL, `http://localhost:${TRACED_PORT}`]) {
+  for (const port of [PORT, TRACED_PORT]) {
+    const server = `http://localhost:${port}`;
     await request.get(`${server}/privacy?token=${SECRET}`, VISIT);
     await request.get(`${server}/missing/${SECRET}?token=${SECRET}`, VISIT);
     await request.post(`${server}/?token=${SECRET}`, { ...VISIT, data: SECRET });

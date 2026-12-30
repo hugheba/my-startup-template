@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 3100;
+export const PORT = 3100;
 /** The same build with tracing on, and the collector that e2e/tracing.e2e.ts starts. */
 export const TRACED_PORT = 3101;
 export const COLLECTOR_PORT = 3102;

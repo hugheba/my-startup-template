@@ -4,10 +4,8 @@
 
 ## Test plan
 
-- [ ] `pnpm lint`
-- [ ] `pnpm typecheck`
-- [ ] `pnpm build`
-- [ ] `pnpm test:unit`, `pnpm test:integration` and `pnpm test:e2e`
+- [ ] `pnpm verify`
+- [ ] `pnpm test:e2e` (also builds the app)
 - [ ] Manual smoke test (describe)
 - [ ] If this changes a tracker, a service or a form field: `/privacy` and `POLICY_VERSION` change too
 

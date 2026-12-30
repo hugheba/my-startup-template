@@ -20,6 +20,10 @@ permissions:
 # with a readable credential sitting in the workspace it can read. Nothing here
 # performs a git operation after checkout, so nothing needs it to persist.
 
+# `pnpm verify` reads this file: it runs each `run` command below on a developer's
+# computer too, except the ones in NOT_HERE in scripts/verify.mjs. So put a new fast
+# check here as one `pnpm` or `node` command on one line.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -119,7 +123,7 @@ jobs:
       # The dashboard's generated services.yaml is committed, so it goes stale
       # the moment someone forwards a port without regenerating — and a stale
       # dashboard is worse than none, because it is confidently wrong about
-      # where a service lives. AGENTS.md described this as gated; it was not.
+      # where a service lives. The documentation described this as gated; it was not.
       # The check existed and ran nowhere, which is the same shape as the `Test`
       # gate that once passed having executed no tests.
       #
@@ -140,8 +144,11 @@ jobs:
 
       # The Vitest and Playwright tests are not here: each kind has its own job
       # below, so that nothing runs twice.
-      - name: Lint + Typecheck + Build
-        run: pnpm turbo run lint typecheck build
+      - name: Lint + Typecheck
+        run: pnpm turbo run lint typecheck
+
+      - name: Build
+        run: pnpm turbo run build
 
       # A green `next build` does not mean the app runs. A server component
       # that reads a missing env var, a runtime-only import that resolved at

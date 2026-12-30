@@ -6,7 +6,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 const webRoot = fileURLToPath(new URL('.', import.meta.url));
 
 /* Coverage limits, in percent. They only go up, and only the owner approves a new
- * entry in `exclude` below. See "Testing" in AGENTS.md. */
+ * entry in `exclude` below. See docs/testing.md. */
 const LIMIT = { lines: 80, statements: 80, branches: 80, functions: 80 };
 const CRITICAL_LIMIT = { lines: 90, statements: 90, branches: 90, functions: 90 };
 

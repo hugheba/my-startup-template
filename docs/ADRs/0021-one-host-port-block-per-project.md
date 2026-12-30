@@ -9,7 +9,7 @@ The Compose stack published the fixed host ports 5432, 8080 and 8081. Two projec
 
 ## Decision
 
-**One value, `PORT_BLOCK`, is the first three digits of every host port.** The last two digits say what the port is, and mean the same in every project. The table is in [AGENTS.md, "Host ports"](../../AGENTS.md#host-ports). Container ports do not change.
+**One value, `PORT_BLOCK`, is the first three digits of every host port.** The last two digits say what the port is, and mean the same in every project. The table is in [Host ports](../dev-container-services.md#host-ports). Container ports do not change.
 
 One variable per service (`DB_HOST_PORT`, `ADMINER_HOST_PORT`, …) was the alternative. It needs one decision per service in every clone, and the numbers have no pattern to remember.
 

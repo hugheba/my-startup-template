@@ -24,7 +24,7 @@ Separately: the template should not force a hosting choice on whoever clones it.
 
 **Both platforms are wired and both are committed** — `vercel.json` and `amplify.yml`. Both build from the **repo root**, because pnpm's `workspace:*` resolution has to walk every workspace; neither can build from `apps/web`.
 
-Each platform needs a one-time console setup that no committed file can perform, and it is documented in `AGENTS.md` rather than left implicit. The load-bearing one is **Vercel's Root Directory, which must be empty**: Vercel resolves the paths _inside_ `vercel.json` relative to it, so pointing it at `apps/web` makes `outputDirectory` resolve to `apps/web/apps/web/.next`. The build succeeds and then fails looking for output that was never going to be there — a failure that reads like a build problem and is a configuration problem.
+Each platform needs a one-time console setup that no committed file can perform, and it is documented in [Deployment](../deployment.md) rather than left implicit. The load-bearing one is **Vercel's Root Directory, which must be empty**: Vercel resolves the paths _inside_ `vercel.json` relative to it, so pointing it at `apps/web` makes `outputDirectory` resolve to `apps/web/apps/web/.next`. The build succeeds and then fails looking for output that was never going to be there — a failure that reads like a build problem and is a configuration problem.
 
 ## Consequences
 

@@ -72,7 +72,7 @@ jobs:
       # Polled with curl rather than `npx --yes wait-on`: that fetched an
       # unpinned package from the network on every run, inside the workflow
       # whose entire job is to be trustworthy, to do what four lines of shell
-      # already do. It also violated the exact-pinning rule in AGENTS.md —
+      # already do. It also violated the exact-pinning rule in docs/dependency-pinning.md —
       # `pnpm verify:deps` never caught it because the gate scans package.json
       # scripts, not workflow files.
       - name: Start app
@@ -208,7 +208,7 @@ jobs:
               echo 'Advisory only — this step never fails the build. Transitive fixes'
               echo 'go in `overrides` (pnpm-workspace.yaml). Dependabot does not update'
               echo 'those: bump the target and its selector range together, or the override'
-              echo 'matches nothing. See AGENTS.md > Security.'
+              echo 'matches nothing. See docs/secrets-and-security.md.'
               echo
               echo '```text'
               cat audit.txt

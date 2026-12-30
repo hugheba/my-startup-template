@@ -160,7 +160,7 @@ function parseEntry(entry) {
 // outright. This is the cross-check: it catches a `service:` that no longer
 // exists and a port that is not published, and it supplies the last two digits
 // of the host port for the link. Only the PORT_BLOCK form counts as published
-// (AGENTS.md, "Host ports"), so a fixed or non-loopback port fails here.
+// (docs/dev-container-services.md), so a fixed or non-loopback port fails here.
 function composePublishes(text) {
   const pubs = new Map();
   let service = null;
@@ -220,7 +220,7 @@ for (const entry of forwarded) {
     fail(
       `forwardPorts declares "${key}", but ${COMPOSE} does not publish it.\n` +
         `  Add this under "ports:" of service "${service}", with two free digits for NN\n` +
-        '  (AGENTS.md, "Host ports"):\n' +
+        '  (docs/dev-container-services.md):\n' +
         `    - '127.0.0.1:\${PORT_BLOCK:-200}NN:${port}'`,
     );
   }

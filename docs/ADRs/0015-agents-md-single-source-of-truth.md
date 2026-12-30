@@ -1,6 +1,6 @@
 # ADR-0015: AGENTS.md is the single source of truth for conventions
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0025](0025-one-verify-command-short-agents-md.md)
 - **Date:** 2026-08-03
 
 ## Context

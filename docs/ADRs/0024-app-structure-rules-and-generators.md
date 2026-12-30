@@ -11,7 +11,7 @@ An instruction in a document is not a guarantee. The sources in [the research no
 
 ## Decision
 
-**Folders by feature, and imports in one direction:** shared code, then `features/`, then `app/`. A feature does not import another feature. [`AGENTS.md`](../../AGENTS.md#structure-of-appsweb) has the table. There is no `src` folder, because the app had none and a move has no benefit.
+**Folders by feature, and imports in one direction:** shared code, then `features/`, then `app/`. A feature does not import another feature. [Structure of apps/web](../app-structure.md) has the table. There is no `src` folder, because the app had none and a move has no benefit.
 
 **`packages/` is for a second app.** Until there is one, a package only adds a boundary that nobody needs. Basic components are in `components/ui`, where shadcn/ui writes them.
 

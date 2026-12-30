@@ -81,5 +81,5 @@ docs/superpowers/        Design specs and implementation plans
 ## When extending the template (post-BMAD-init)
 
 1. **Adding a DB:** the `supabase` MCP is defined in `.mcp.json` and rejected by `disabledMcpjsonServers` in `.claude/settings.json` — drop it from that list and set `SUPABASE_ACCESS_TOKEN` / `SUPABASE_PROJECT_REF`. Add migrations apply steps in `deploy-dev.yml` / `promote.yml` (placeholders are already commented in).
-2. **Adding another app:** create `apps/<name>/` matching the `apps/web/` shape, with its `eslint.config.mjs`. The commit hook finds each Next.js app in `apps/`. The generators write only to `apps/web`: change `WEB` in `turbo/generators/config.ts` if you need them for the new app. Add an `appRoot:` block to `amplify.yml` (the existing block has comments showing the multi-app pattern).
+2. **Adding another app:** create `apps/<name>/` matching the `apps/web/` shape. Add an `appRoot:` block to `amplify.yml` (the existing block has comments showing the multi-app pattern).
 3. **Adding code that two apps use:** extract into `packages/<name>/` with its own `package.json` (`workspace:*`), an `eslint.config.mjs` extending the shared config, and a `tsconfig.json` extending the shared config.

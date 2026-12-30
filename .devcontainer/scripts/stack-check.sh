@@ -33,6 +33,19 @@ else
   echo "skip: mailpit, the mailpit profile is off"
 fi
 
+if grep -qE '^COMPOSE_PROFILES=.*jaeger' "$(dirname "$0")/../.env"; then
+  # A new trace ID each time, so an old trace cannot pass the check.
+  trace="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  now="$(date +%s)"
+  echo "check: jaeger:4318 stores a trace for jaeger:16686"
+  curl -fsS --max-time 20 -o /dev/null -H 'Content-Type: application/json' http://jaeger:4318/v1/traces --data @- <<JSON
+{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"stack-check"}}]},"scopeSpans":[{"spans":[{"traceId":"$trace","spanId":"${trace:0:16}","name":"stack-check","kind":1,"startTimeUnixNano":"${now}000000000","endTimeUnixNano":"${now}000000001"}]}]}]}
+JSON
+  curl -fsS --retry 10 --retry-all-errors "http://jaeger:16686/api/v3/traces/$trace" | grep "$trace" >/dev/null
+else
+  echo "skip: jaeger, the jaeger profile is off"
+fi
+
 # Not just `/`: Homepage answers there even when it could not read its config.
 echo "check: homepage:8081"
 curl -fsS --retry 10 --retry-all-errors http://homepage:8081/api/services | grep 'http://app:3000' >/dev/null

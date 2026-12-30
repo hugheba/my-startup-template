@@ -226,26 +226,32 @@ jobs:
             curl -fsS -o /dev/null "http://127.0.0.1:${block}11/"
           fi
           curl -fsS "http://127.0.0.1:${block}12/api/services" | grep "http://localhost:${block}00" >/dev/null
-          if ! grep -qE '^COMPOSE_PROFILES=.*mailpit' .devcontainer/.env && nc -zw5 127.0.0.1 "${block}13"; then
-            echo "::error::The mailpit profile is off, but port ${block}13 answers"
-            exit 1
-          fi
+          for optional in mailpit:13 jaeger:14; do
+            port="${block}${optional#*:}"
+            if ! grep -qE "^COMPOSE_PROFILES=.*${optional%:*}" .devcontainer/.env && nc -zw5 127.0.0.1 "$port"; then
+              echo "::error::The ${optional%:*} profile is off, but port $port answers"
+              exit 1
+            fi
+          done
 
-      # The same stack again, with the optional service on. `app` is stopped, not
+      # The same stack again, with the optional services on. `app` is stopped, not
       # removed: then the CLI starts it again without a second image build, which
       # costs more than 5 minutes.
-      - name: Check the stack with Mailpit on
+      - name: Check the stack with Mailpit and Jaeger on
         if: steps.scope.outputs.affected == 'true' && github.event_name == 'pull_request'
         run: |
           set -euo pipefail
-          sed -i -E '/^COMPOSE_PROFILES=.*mailpit/!s/^COMPOSE_PROFILES=(.*)$/COMPOSE_PROFILES=\1,mailpit/' .devcontainer/.env
+          for profile in mailpit jaeger; do
+            sed -i -E "/^COMPOSE_PROFILES=.*$profile/!s/^COMPOSE_PROFILES=(.*)$/COMPOSE_PROFILES=\1,$profile/" .devcontainer/.env
+          done
           docker stop "$(docker ps -q --filter "label=devcontainer.local_folder=$PWD")"
           devcontainer up --workspace-folder .
           devcontainer exec --workspace-folder . bash .devcontainer/scripts/stack-check.sh
 
-          # The web page is on the host, and holds the message that stack-check sent.
+          # The web pages are on the host, and hold what stack-check sent.
           block="$(sed -n 's/^PORT_BLOCK=//p' .devcontainer/.env)"
           curl -fsS "http://127.0.0.1:${block}13/api/v1/messages" | grep '"Subject":"stack-check-' >/dev/null
+          curl -fsS "http://127.0.0.1:${block}14/api/v3/services" | grep '"stack-check"' >/dev/null
 
       - name: Summarize
         run: |

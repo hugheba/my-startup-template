@@ -136,7 +136,7 @@ Where the rule applies today:
 
 **A sidecar is a dependency.** The services in `.devcontainer/docker-compose.yml` — today Postgres
 and Adminer (see [Database](#database)), Homepage (see [Dev dashboard](#dev-dashboard)) and the
-optional [Mailpit](docs/mailpit.md) — are
+optional [Mailpit](docs/mailpit.md) and [Jaeger](docs/tracing.md) — are
 pinned by **digest**, never by tag. A tag is
 mutable: `postgres:16` is a different filesystem this week than last, and the whole point of this
 section is that two people on the same commit get the same bytes. `:latest` is the same failure with
@@ -160,7 +160,7 @@ by hand.
 Resolve a digest with `docker buildx imagetools inspect <image>:<tag>` and keep the tag beside it, so a
 reader can see which version it is.
 
-> The gate reports counts rather than a bare "passed" — currently `4 container image(s) across 1 compose file(s)`. That is deliberate. A gate over an empty set passes for the same reason a working one does, and the count is the only thing that tells those two states apart. It earned its keep before there was anything to check: the first version globbed `**/docker-compose*.yml`, which Node's `globSync` never descends into `.devcontainer/` for, and the printed `0 compose file(s)` is what exposed it.
+> The gate reports counts rather than a bare "passed" — currently `5 container image(s) across 1 compose file(s)`. That is deliberate. A gate over an empty set passes for the same reason a working one does, and the count is the only thing that tells those two states apart. It earned its keep before there was anything to check: the first version globbed `**/docker-compose*.yml`, which Node's `globSync` never descends into `.devcontainer/` for, and the printed `0 compose file(s)` is what exposed it.
 
 **Every pnpm setting lives in `pnpm-workspace.yaml`.** As of pnpm 11 the `pnpm` field in `package.json` is not read at all, and `.npmrc` is restricted to auth and registry credentials. The two failure modes are not equal, and the difference matters: a leftover `pnpm` field in `package.json` produces a warning naming the ignored keys, but a setting left in `.npmrc` is dropped in **complete silence** — `node-linker=isolated` there changes nothing and says nothing. That silent case is the dangerous one, because `.npmrc` is where `nodeLinker: hoisted` used to live and that setting is load-bearing for AWS Amplify SSR deploys. `.npmrc` is therefore kept as an empty file whose only content is a comment saying where settings go.
 
@@ -190,6 +190,7 @@ Every port that this stack publishes on your machine is five digits: `PORT_BLOCK
 | `11`            | Adminer                                    | yes             |
 | `12`            | Homepage (the [dashboard](#dev-dashboard)) | yes             |
 | `13`            | [Mailpit](docs/mailpit.md), a test inbox   | when turned on  |
+| `14`            | [Jaeger](docs/tracing.md), shows traces    | when turned on  |
 | `20`–`29`       | Supabase development                       | no              |
 | `30`–`59`       | Supabase test stacks                       | no              |
 | `60`–`69`       | Debuggers                                  | no              |

@@ -11,3 +11,5 @@
         description: server `db` · user `postgres` · password `postgres`
     - Mailpit SMTP:
         description: '`mailpit:1025` · no user, password or TLS · off unless COMPOSE_PROFILES has `mailpit`'
+    - Jaeger collector:
+        description: '`http://jaeger:4318` for TRACING_COLLECTOR_URL · off unless COMPOSE_PROFILES has `jaeger`'

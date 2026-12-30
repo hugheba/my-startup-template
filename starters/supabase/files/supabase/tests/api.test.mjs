@@ -16,8 +16,9 @@ const api = async (path, { key = PUBLISHABLE_KEY, token, method = 'GET', body } 
     method,
     headers: {
       apikey: key,
-      'content-type': 'application/json',
       prefer: 'return=representation',
+      // Storage refuses this header on a request without a body.
+      ...(body && { 'content-type': 'application/json' }),
       ...(token && { authorization: `Bearer ${token}` }),
     },
     body: body && JSON.stringify(body),
@@ -68,9 +69,11 @@ test('a user adds and reads files only in their own folder', async () => {
   const file = `/storage/v1/object/attachments/${a.id}/note.json`;
   const content = { text: 'from A' };
 
-  assert.equal((await api(file, { ...b, method: 'POST', body: content })).status, 400);
+  // Storage answers 400 for every refusal, so check the reason.
+  const refused = await api(file, { ...b, method: 'POST', body: content });
+  assert.equal(refused.body.code, 'AccessDenied');
   assert.equal((await api(file, { ...a, method: 'POST', body: content })).status, 200);
   assert.deepEqual((await api(file, a)).body, content);
-  assert.equal((await api(file, b)).status, 400);
+  assert.equal((await api(file, b)).body.code, 'NoSuchKey');
   assert.equal((await api(file, { ...a, method: 'DELETE' })).status, 200);
 });

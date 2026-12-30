@@ -19,7 +19,9 @@ Two facts were measured with Next.js 16.5.3. First, its spans contain private da
 
 **The separate packages, not `@opentelemetry/sdk-node`.** That package also has metrics, logs and more exporters, and it takes its settings from the `OTEL_` variables.
 
-**One variable of our own, `TRACING_COLLECTOR_URL`, turns it on.** Without it, the tracing code is not loaded. The standard variables do not turn it on and do not change the address.
+**A few lines of our own send the spans, not `@opentelemetry/exporter-trace-otlp-http`.** That exporter always adds the headers in the `OTEL_` variables, so a key that the host has for its own collector would go to ours. It also has no limit for the total time of a request. The format still comes from `@opentelemetry/otlp-transformer`. There is no retry: a trace that fails is lost.
+
+**One variable of our own, `TRACING_COLLECTOR_URL`, turns it on.** Without it, the tracing code is not loaded. The standard variables do not turn it on, and do not change the address or the headers.
 
 **An allowlist decides what leaves the server.** An attribute that is not in the list is dropped. A list of forbidden names was the alternative, but it lets each new attribute of Next.js or of a library out until somebody sees it.
 

@@ -3,6 +3,6 @@ export async function register() {
   const collector = process.env.TRACING_COLLECTOR_URL;
   if (process.env.NEXT_RUNTIME === 'nodejs' && collector) {
     const { startTracing } = await import('./lib/tracing');
-    startTracing(collector);
+    startTracing(collector, process.env.TRACING_COLLECTOR_HEADERS);
   }
 }

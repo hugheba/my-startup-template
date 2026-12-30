@@ -35,11 +35,13 @@ The dashboard always shows the Jaeger tile. While the profile is off, its status
 | `build component tree`, `start response`, `load …`  | nothing about the visitor                                  | the same                      |
 | each span                                           | **`tracestate` text from the visitor's request**, trace ID | trace ID only                 |
 
+The type of an error is sent only when it looks like a class name or a system code, for example `TypeError` or `ECONNREFUSED`. All other text becomes `Error`. The trace headers of a visitor give only the trace ID: `tracestate` and baggage do not go on to other services.
+
 Next.js itself records no headers, cookies, request bodies, client address or user agent. The list keeps them out also when a library adds them.
 
 - **A 404 has no route.** You see that it happened, but not for which path.
 - **The message of an error is only in the server log.** Use the time and the route to find it.
-- **Do not put private data in the name of your own span.** The code removes addresses and queries from names, and nothing else.
+- **Do not put private data in the name or the route of your own span.** The code removes addresses and queries from names, and nothing else.
 - **To send one more attribute,** add it to `SAFE_ATTRIBUTES`, and only when a visitor cannot put a value in it. Add a test with a secret value.
 
 ## Database queries
@@ -53,7 +55,7 @@ The allowlist drops the text of the query. Keep it like that, because a query ca
 Without `TRACING_COLLECTOR_URL`, production sends nothing, also when the host sets the standard `OTEL_` variables. To turn it on, set the variable to the address of a collector without `/v1/traces`, and read these points first:
 
 - **A collector at another company is a new service.** Describe it in the privacy policy, as for each new service.
-- **For a collector that needs a key,** set the standard variable `OTEL_EXPORTER_OTLP_HEADERS`, for example `Authorization=Bearer%20<key>`. It is a secret.
+- **For a collector that needs a key,** set `TRACING_COLLECTOR_HEADERS`, for example `Authorization=Bearer%20<key>`, and use an `https` address. It is a secret. On Amplify it is in the build output, as each variable there. The standard `OTEL_EXPORTER_OTLP_HEADERS` is not read, because a host can put the key of its own collector in it.
 - **Every request is recorded.** For a busy site, use another sampler in `lib/tracing.ts`.
-- **On a serverless host, some traces are lost.** Spans go out every 5 seconds, and such a host can sleep after the response.
-- **When the collector does not answer,** the app continues to work and the traces are lost without a message.
+- **When the server stops, the last traces are lost,** because spans go out every 5 seconds. A serverless host can also sleep after each response.
+- **When the collector does not answer,** the app continues to work and the traces are lost without a message. Each attempt ends after 10 seconds, and at most 2048 spans wait in memory.

@@ -14,8 +14,9 @@ afterEach(() => {
 it('starts tracing with the address of the collector', async () => {
   vi.stubEnv('NEXT_RUNTIME', 'nodejs');
   vi.stubEnv('TRACING_COLLECTOR_URL', 'http://jaeger:4318');
+  vi.stubEnv('TRACING_COLLECTOR_HEADERS', 'x-key=1');
   await register();
-  expect(startTracing).toHaveBeenCalledExactlyOnceWith('http://jaeger:4318');
+  expect(startTracing).toHaveBeenCalledExactlyOnceWith('http://jaeger:4318', 'x-key=1');
 });
 
 // A host can set the standard variables by itself. They must not turn tracing on.

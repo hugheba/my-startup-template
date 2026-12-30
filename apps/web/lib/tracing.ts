@@ -1,8 +1,21 @@
-import type { Attributes, SpanContext } from '@opentelemetry/api';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+
+import type {
+  Attributes,
+  AttributeValue,
+  Context,
+  SpanContext,
+  TextMapGetter,
+} from '@opentelemetry/api';
 import { context, propagation, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
-import { W3CTraceContextPropagator } from '@opentelemetry/core';
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import {
+  ExportResultCode,
+  parseKeyPairsIntoRecord,
+  W3CTraceContextPropagator,
+} from '@opentelemetry/core';
+import { JsonTraceSerializer } from '@opentelemetry/otlp-transformer';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace';
 import { AlwaysOnSampler, BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
@@ -25,15 +38,26 @@ const SAFE_ATTRIBUTES = new Set([
   'next.span_type',
 ]);
 
+// A status, a class name or a system code. The name and code of an error can be any text.
+const SAFE_ERROR_TYPE = /^(\d{3}|[A-Z][A-Za-z]*(Error|Exception)|E[A-Z]+|ERR_[A-Z_]+)$/;
+
+function safeValue(key: string, value: AttributeValue | undefined) {
+  if (typeof value !== 'string') return value;
+  if (/^(error|exception)\.type$/.test(key)) return SAFE_ERROR_TYPE.test(value) ? value : 'Error';
+  return value.replace(/\?.*/s, '');
+}
+
 function safeAttributes(attributes: Attributes | undefined): Attributes {
   return Object.fromEntries(
-    Object.entries(attributes ?? {}).filter(([key]) => SAFE_ATTRIBUTES.has(key)),
+    Object.entries(attributes ?? {})
+      .filter(([key]) => SAFE_ATTRIBUTES.has(key))
+      .map(([key, value]) => [key, safeValue(key, value)]),
   );
 }
 
-// A fetch span has the full URL in its name.
+// A fetch span has the full URL in its name. A `data:` URL can contain spaces, so cut to the end.
 function safeName(name: string): string {
-  return name.replace(/\w+:\/\/\S*/g, '[url]').replace(/\?.*/s, '');
+  return name.replace(/\b[a-z][a-z\d+.-]*:.*/is, '[url]').replace(/\?.*/s, '');
 }
 
 // Without `traceState`: the visitor's request can set it to any text.
@@ -63,25 +87,66 @@ export function safeSpan(span: ReadableSpan): ReadableSpan {
     })),
     links: [],
     resource: span.resource,
-    instrumentationScope: span.instrumentationScope,
+    instrumentationScope: { name: span.instrumentationScope.name },
     droppedAttributesCount: span.droppedAttributesCount,
     droppedEventsCount: span.droppedEventsCount,
     droppedLinksCount: span.droppedLinksCount,
   };
 }
 
-/** Sends the traces of this server to `collector`, for example `http://jaeger:4318`. */
-export function startTracing(collector: string): TracerProvider | undefined {
-  if (!URL.canParse(collector) || !/^https?:$/.test(new URL(collector).protocol)) {
+/* Next.js uses this to keep the spans of one request together. It does not read `tracestate` or
+ * baggage: they are visitor text, and would go on to each service that gets our context. */
+class TraceParentPropagator extends W3CTraceContextPropagator {
+  override extract(to: Context, carrier: unknown, getter: TextMapGetter): Context {
+    return super.extract(to, carrier, {
+      ...getter,
+      get: (from, key) => (key === 'traceparent' ? getter.get(from, key) : undefined),
+    });
+  }
+}
+
+/* Not the exporter of OpenTelemetry: it adds the `OTEL_` headers of the host, which can hold a key
+ * for another collector, and it has no limit for the total time of a request. */
+function send(url: URL, headers: Record<string, string>, spans: ReadableSpan[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    request(url, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    })
+      .on('response', (response) => {
+        response.resume();
+        if (response.statusCode === 200) resolve();
+        else reject(new Error(`The collector answered ${response.statusCode}`));
+      })
+      .on('error', reject)
+      .end(JsonTraceSerializer.serializeRequest(spans));
+  });
+}
+
+/**
+ * Sends the traces of this server to `collector`, for example `http://jaeger:4318`.
+ * `headers` has the form `name=value,name=value`, with URL encoding.
+ */
+export function startTracing(collector: string, headers = ''): TracerProvider | undefined {
+  const url = URL.canParse(collector) ? new URL(collector) : undefined;
+  if (!url || !/^https?:$/.test(url.protocol)) {
     // Not the value: it can contain a password.
     console.error('TRACING_COLLECTOR_URL is not an http(s) address. Tracing is off.');
     return undefined;
   }
+  url.pathname = `${url.pathname.replace(/\/+$/, '')}/v1/traces`;
 
-  const otlp = new OTLPTraceExporter({ url: `${collector.replace(/\/+$/, '')}/v1/traces` });
+  const collectorHeaders = parseKeyPairsIntoRecord(headers);
   const exporter: SpanExporter = {
-    export: (spans, done) => otlp.export(spans.map(safeSpan), done),
-    shutdown: () => otlp.shutdown(),
+    export: (spans, done) => {
+      send(url, collectorHeaders, spans.map(safeSpan)).then(
+        () => done({ code: ExportResultCode.SUCCESS }),
+        (error: Error) => done({ code: ExportResultCode.FAILED, error }),
+      );
+    },
+    shutdown: () => Promise.resolve(),
   };
   const provider = new TracerProvider({
     // Only the name: nothing about the machine or the process.
@@ -94,8 +159,7 @@ export function startTracing(collector: string): TracerProvider | undefined {
   });
 
   context.setGlobalContextManager(new AsyncLocalStorageContextManager());
-  // Next.js uses this to keep the spans of one request together. No baggage: it is visitor text.
-  propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+  propagation.setGlobalPropagator(new TraceParentPropagator());
   trace.setGlobalTracerProvider(provider);
   return provider;
 }

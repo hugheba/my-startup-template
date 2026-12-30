@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { context, createTraceState, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import type { ReadableSpan } from '@opentelemetry/sdk-trace';
 import {
   InMemorySpanExporter,
@@ -112,6 +111,39 @@ describe('safeSpan', () => {
     },
   );
 
+  it('drops the whole address of a data: fetch, which can contain spaces', () => {
+    expect(safeSpan(record('fetch GET data:text/plain,my SECRET', {})).name).toBe(
+      'fetch GET [url]',
+    );
+  });
+
+  it.each([
+    ['TypeError', 'TypeError'],
+    ['ECONNREFUSED', 'ECONNREFUSED'],
+    ['ERR_INVALID_URL', 'ERR_INVALID_URL'],
+    ['404', '404'],
+    ['user SECRET@example.test', 'Error'],
+  ])('sends the error name or code %j as %j', (raw, sent) => {
+    const named = Object.assign(new Error('x'), { name: raw });
+    const coded = Object.assign(new Error('x'), { code: raw });
+    for (const error of [named, coded]) {
+      const span = safeSpan(record('render', { 'error.type': raw }, error));
+      expect(span.attributes).toEqual({ 'error.type': sent });
+      expect(span.events.at(-1)?.attributes).toEqual({ 'exception.type': sent });
+    }
+  });
+
+  it('drops what a library adds to a route or to its own description', () => {
+    const provider = new TracerProvider();
+    const scope = { schemaUrl: 'https://example.test/?SECRET' };
+    const raw = provider.getTracer('library', '1.0.0', scope).startSpan('GET', {
+      attributes: { 'http.route': '/u/[id]?token=SECRET' },
+    }) as unknown as ReadableSpan;
+    const span = safeSpan(raw);
+    expect(span.attributes).toEqual({ 'http.route': '/u/[id]' });
+    expect(span.instrumentationScope).toEqual({ name: 'library' });
+  });
+
   it('accepts a span without a parent', () => {
     const raw = record('root', {});
     expect(
@@ -121,21 +153,19 @@ describe('safeSpan', () => {
 });
 
 describe('startTracing', () => {
-  it('sends each span through safeSpan', async () => {
-    const send = vi
-      .spyOn(OTLPTraceExporter.prototype, 'export')
-      .mockImplementation((_spans, done) => done({ code: 0 }));
-    const provider = startTracing('http://collector.example.test:4318/');
-
-    trace
-      .getTracer('test')
-      .startSpan('GET', { attributes: { 'http.target': '/?SECRET' } })
-      .end();
-    await provider?.forceFlush();
-    await provider?.shutdown();
-
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]?.[0].map(({ attributes }) => attributes)).toEqual([{}]);
+  it("does not pass on the text of a visitor's trace headers", () => {
+    const provider = startTracing('http://collector.example.test:4318');
+    const traceId = 'a'.repeat(32);
+    const visitor = propagation.extract(context.active(), {
+      traceparent: `00-${traceId}-${'b'.repeat(16)}-01`,
+      tracestate: 'vendor=SECRET',
+      baggage: 'user=SECRET',
+    });
+    const span = trace.getTracer('test').startSpan('GET', {}, visitor);
+    const headers = {};
+    propagation.inject(trace.setSpan(visitor, span), headers);
+    expect(headers).toEqual({ traceparent: `00-${traceId}-${span.spanContext().spanId}-01` });
+    void provider?.shutdown().catch(() => undefined);
   });
 
   it('records a request when the visitor asks for no trace', () => {
@@ -143,6 +173,12 @@ describe('startTracing', () => {
     const carrier = { traceparent: `00-${'a'.repeat(32)}-${'b'.repeat(16)}-00` };
     const visitor = propagation.extract(context.active(), carrier);
     expect(trace.getTracer('test').startSpan('GET', {}, visitor).isRecording()).toBe(true);
+    void provider?.shutdown().catch(() => undefined);
+  });
+
+  it('accepts an address with a space at the end, and does not stop the server', () => {
+    const provider = startTracing('http://collector.example.test:4318 ');
+    expect(provider).toBeDefined();
     void provider?.shutdown();
   });
 

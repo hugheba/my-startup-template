@@ -17,7 +17,7 @@ To turn it off, remove `mailpit` from the list and recreate the stack. As with `
 | User, password, TLS                  | none                                                      |
 | Data                                 | temporary: the messages are gone when the container stops |
 
-The dashboard always shows the Mailpit tile. While the profile is off, the tile says which profile it needs, its status is down, and its link does not open.
+The dashboard always shows the Mailpit tile. While the profile is off, the tile says which profile it needs, its status is a red 500 (as for the web app before `pnpm dev`), and its link does not open. To remove it, delete `mailpit:8025` from `forwardPorts` and `portsAttributes`, delete `Mailpit SMTP` from `services.extra.yaml`, and run `pnpm dashboard:sync`.
 
 ## Connect an app
 

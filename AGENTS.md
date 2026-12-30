@@ -58,7 +58,7 @@ It will walk you through the brainstorm → PRD → architecture phases.
 | Linting         | ESLint 9 flat config                                           |
 | Formatting      | Prettier 3                                                     |
 | Git hooks       | lefthook + commitlint (conventional commits)                   |
-| Tests           | Vitest (`apps/web` only — see Testing)                         |
+| Tests           | Vitest + Playwright (`apps/web` only — see Testing)            |
 | Python          | Python 3.14 + UV (in `scripts/`)                               |
 
 ## Monorepo conventions
@@ -288,7 +288,10 @@ pnpm build             # turbo run build (cached)
 pnpm lint              # eslint via turbo
 pnpm lint:fix
 pnpm typecheck         # tsc --noEmit via turbo
-pnpm test              # turbo run test
+pnpm test              # unit + integration tests, without coverage
+pnpm test:unit         # unit tests + coverage limits
+pnpm test:integration
+pnpm test:e2e          # builds the app, then runs the browser tests
 pnpm format            # prettier --write .
 pnpm format:check
 pnpm lint:md           # markdownlint-cli2 (config: .markdownlint-cli2.jsonc)
@@ -339,7 +342,20 @@ uv add --dev <package> # add a dev dep
 
 ## Testing
 
-Vitest runs in `apps/web` only — today it is the only workspace with code. The one exception is `pnpm test:scripts`, which tests the rename script with Node's own test runner. `pnpm test` (→ `turbo run test`) is part of the required `Lint + Typecheck + Build + Test` check.
+**Each feature or fix comes with unit, integration and end-to-end tests.** If one level does not apply, the pull request says why. **A fix has a test that fails without the fix.**
+
+| Level       | File name                     | Command                 | CI check            | What it replaces                              |
+| ----------- | ----------------------------- | ----------------------- | ------------------- | --------------------------------------------- |
+| Unit        | `*.test.ts(x)`                | `pnpm test:unit`        | `Unit tests`        | everything outside the module, when it helps  |
+| Integration | `*.integration.test.ts(x)`    | `pnpm test:integration` | `Integration tests` | only what is outside this repo (network, …)   |
+| End-to-end  | `*.e2e.ts` in `apps/web/e2e/` | `pnpm test:e2e`         | `End-to-end tests`  | only outside services; real build and browser |
+
+- **Coverage limits are in [`apps/web/vitest.config.ts`](apps/web/vitest.config.ts):** 80% for all files together, and 90% for each line of `CRITICAL`, in lines, statements, branches and functions. Only unit tests count. A source file without a test counts as 0%.
+- **Code for payment, sign-in, permissions or personal data goes in `CRITICAL`**, in the pull request that adds it.
+- **Limits only go up. Only the owner approves a new entry in `coverage.exclude`.** Below a limit, write a test that checks behaviour. Never lower the limit, exclude the file or add an ignore comment.
+- **The first code in another workspace brings its own tests and limits.** Today only `apps/web` has code, and coverage does not see the other workspaces, nor the tools in `scripts/`. `pnpm test:scripts` tests the rename script with Node's own test runner.
+- To run one file: `pnpm -F web exec vitest run lib/utils`. With coverage, a part of the tests is always below the limits.
+- To use this setup in another project: [`docs/test-checks.md`](docs/test-checks.md). Why it is like this: [ADR-0023](docs/ADRs/0023-three-test-levels-and-coverage-limits.md).
 
 - Tests sit **beside** what they cover: `lib/utils.ts` → `lib/utils.test.ts`, `components/ui/button.tsx` → `components/ui/button.test.tsx`. No separate `__tests__/` tree.
 - Import `describe` / `it` / `expect` from `vitest` explicitly. `globals` stays **false** — it keeps a test file's dependencies visible and ESLint's `no-undef` honest.
@@ -348,9 +364,48 @@ Vitest runs in `apps/web` only — today it is the only workspace with code. The
   - `resolve.alias` for `@/*` — Vite does not read tsconfig `paths`, so every `@/lib/utils` import inside a component fails to resolve. It is a second home for that mapping; change both together.
   - [`vitest.setup.ts`](apps/web/vitest.setup.ts) calls `cleanup()` in `afterEach` by hand, because Testing Library only self-registers that when `globals` is true. Without it, renders accumulate in one `document.body` and `getByRole` starts throwing "found multiple elements" in whichever test runs second.
 - Assert **behaviour that can break**, not the implementation restated. The existing tests each guard a named failure mode in a comment — `asChild` silently ceasing to render links, a dropped `ref` mispositioning every Radix overlay, a caller's `className` losing to a variant class. A test that cannot fail is worse than no test, because it reports coverage it does not provide.
-- To add a runner to another workspace: add `vitest` (exact-pinned, per the section above) and a `"test": "vitest run"` script. `turbo.json` already declares the task — nothing changes there. A workspace rendering components also needs the jsdom setup above; one that does not can stay zero-config.
+- To add a runner to another workspace: add `vitest` and `@vitest/coverage-v8` (the same exact version), the scripts `test`, `test:unit` and `test:integration`, and the `projects` and `coverage` parts of the web config. CI runs them without a change. A workspace rendering components also needs the jsdom setup above.
 
-**`turbo run test` exits 0 when no workspace defines a `test` script.** It prints `Tasks: 0 successful, 0 total` and the required check goes green having run nothing. That is how this repo shipped a `Test` gate that had never executed a test. If you delete the last `test` script, the gate does not turn red — it goes quiet.
+**`turbo run test` exits 0 when no workspace defines a `test` script.** It prints `Tasks: 0 successful, 0 total` and a check goes green having run nothing. That is how this repo shipped a `Test` gate that had never executed a test. So CI uses `pnpm -r` for the three test commands, which fails when no workspace has the script; Vitest and Playwright fail when they find no test. Do not add `passWithNoTests`.
+
+## Privacy
+
+**`/privacy` is a draft with `[[placeholders]]`, and a production build stops while one is left.** Fill each one with a fact, or delete the sentence if it does not apply, and get the text reviewed by a qualified person. The page is [`privacy/page.tsx`](<apps/web/app/(marketing)/privacy/page.tsx>); its date is `POLICY_VERSION` in [`privacy-policy.ts`](apps/web/lib/privacy-policy.ts).
+
+The check is [`privacy-guard.ts`](apps/web/lib/privacy-guard.ts), called from `next.config.ts` because both hosts run `next build`:
+
+| Build                                                                 | With placeholders |
+| --------------------------------------------------------------------- | ----------------- |
+| `pnpm dev`, a local `pnpm build`, CI                                  | works             |
+| Vercel, preview (`VERCEL_ENV` is not `production`)                    | works             |
+| Vercel, production                                                    | **stops**         |
+| Amplify, `deploy/dev`, `deploy/stage` or a pull request preview       | works             |
+| Amplify, every other branch, because Amplify does not name production | **stops**         |
+
+It does not know other hosts. If you deploy somewhere else, add that host to `isPublicBuild`. The three variables that it reads are in `env` of the `build` task in `turbo.json`: without that, Turborepo hides them from the build and can restore a preview build for production.
+
+**A pull request that changes a tracker, a service or a form field changes the policy and `POLICY_VERSION` too.** The policy says only what the code and the services really do.
+
+### Analytics and consent
+
+**There is no tracker until you set `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC_POSTHOG_HOST`** ([`apps/web/.env.example`](apps/web/.env.example)). Then the site shows the banner, and the policy describes PostHog. If you will never use analytics, delete those parts of the page, because their placeholders stop a production build too.
+
+- **[`lib/analytics.ts`](apps/web/lib/analytics.ts) is the only module that may load PostHog**, and it does so only after Accept. Send your own events from that module, with no name, email, address or typed text in them. Keep such data out of page paths too: parameters are removed, paths are not.
+- **Replay hides everything in form elements, but it shows the rest of the page as the visitor sees it.** Add the class `ph-no-capture` to an element that shows personal data, for example an account page.
+- **Answer yes or no in that module for every PostHog feature.** Without an answer, the settings of the PostHog project can turn some of them on, for example heatmaps. Console logs are different: the project setting wins over `false`, so `logs.beforeSend` drops each entry.
+- **`opt_out_capturing()` alone does not stop PostHog.** It still sends events that failed before and wait for a retry. The module also sets `__loaded` to `false`, which PostHog checks before each request. Run the browser test after each update of `posthog-js`.
+- **The choice is stored in the visitor's browser** with its date and `POLICY_VERSION`. Your side has no copy.
+- **When you add a tracker or a purpose, set `CONSENT_VERSION` to the new `POLICY_VERSION`.** Each visitor is then asked again. Leave it alone for other policy changes.
+- **Another tracker** needs the same treatment in the same module: load after Accept, stop and delete on withdrawal, and a check in the browser test.
+- **[`e2e/privacy.e2e.ts`](apps/web/e2e/privacy.e2e.ts) proves this in CI** in a real browser, against a stub. To run it: `pnpm -F web exec playwright install --with-deps --only-shell chromium` once, then `pnpm test:e2e`.
+
+### What a project adds
+
+The footer in the root layout links the policy on every page. `global-error.tsx` replaces that layout after an error, so it has its own copy of the banner and the footer. A project adds the rest when it needs it:
+
+- **A form that collects personal data:** link `/privacy` next to the submit button, and describe the fields in the policy.
+- **Accounts:** link `/privacy` at sign-up. Let a user, or an administrator, export and delete all data of that user, including files and copies at other services. Answer each request within one month. At sign-out, call `chooseAnalytics(undefined)`: it stops analytics and deletes the choice and the identifier, so the next person who uses the browser is asked again.
+- **Accounts or sales:** add terms of service, and link them at sign-up and checkout. The template has none, because the text depends on what you sell.
 
 ## Secrets management
 
@@ -365,6 +420,8 @@ Vitest runs in `apps/web` only — today it is the only workspace with code. The
 | Vercel/Amplify console   | external   | production + preview secrets                 |
 
 `apps/web/.env.example` is the canonical list of required env vars for the web app. The `amplify.yml` build phase writes whichever of those vars (and those in the root `.env.example`) are set in the Amplify environment to `apps/web/.env.production` at build time, so build-time env validation (zod, etc.) works and server code can read them at runtime. That file ships with the build, so [AWS advises against putting secrets in it](https://docs.aws.amazon.com/amplify/hosting/userguide/ssr-environment-variables.html): anyone who can read the deployment artifacts can read them. `build` in `turbo.json` lists `.env*` as inputs because Turborepo ignores gitignored files by default, and without it a changed value restores the old build from the cache.
+
+**To make an Amplify build fail when a variable is missing**, add the variable to `apps/web/.env.example`, then add its name to `REQUIRED_ENV` in `amplify.yml` (names separated by spaces). The build then stops if the variable is absent, empty or only spaces. The list is empty in the template because no code here needs a variable. Set the variable in the Amplify console for every branch before you merge the change.
 
 **Never** put a secret behind a `NEXT_PUBLIC_*` prefix — those vars are inlined into the client bundle at build time and end up shipped to every browser.
 
@@ -452,11 +509,27 @@ create. Never document anything inside that file; it belongs here.
 
 **Its hooks hardcode the version-pinned binary**
 (`~/.local/share/mise/installs/github-zzet-gortex/<version>/gortex`) rather than the bare shim the other
-adapters use, so a routine `GORTEX_VERSION` bump in `.devcontainer/.env` points all eight
+adapters use, so a routine `GORTEX_VERSION` bump in `.devcontainer/.env` points all of its
 hooks at a directory that no longer exists. **A container rebuild repairs them; an in-place
 `mise install` does not** — re-run `gortex install --agents claude-code` if a bump landed without a
 rebuild. Do **not** run `gortex upgrade --run`, which `gortex doctor` suggests: it re-installs the binary
 through its own detected install method and fights the mise pin.
+
+**A `GORTEX_VERSION` bump can upgrade the index store, and that is one-way.** The store is in the
+`gortex-store` volume. The first start upgrades it in place and saves the old one beside it as
+`store.sqlite.v<schema>.backup`. Until that is done, `gortex daemon status` says `repo_loading` and
+agents are told to try again. To go back, rebuild with the old version. Notes and memories stay in both
+cases:
+
+- **0.63.0** drops the upgraded store without a message and builds the index again.
+- **A later version with an older store format**, such as 0.64.14, refuses the upgraded store, so its daemon
+  does not start. Delete the index in the container, then start again:
+
+```bash
+gortex daemon stop
+rm -f ~/.gortex/store/store.sqlite ~/.gortex/store/store.sqlite-wal ~/.gortex/store/store.sqlite-shm
+bash .devcontainer/scripts/devcontainer-phase.sh poststart
+```
 
 Anything the **editor** spawns runs from the extension host's cwd, not the workspace, so a mise shim
 finds no config and exits — which is why `github:zzet/gortex` is in the Dockerfile's `mise use -g` list

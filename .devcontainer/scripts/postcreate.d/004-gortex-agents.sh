@@ -76,7 +76,7 @@ apply() {
     --no-progress || return 1
 
   # KNOWN SHARP EDGE, and the reason this step is worth having beyond a first
-  # boot: the hooks gortex writes into ~/.claude/settings.local.json hardcode
+  # boot: the hooks gortex writes into ~/.claude/settings.json hardcode
   # the ABSOLUTE, VERSION-PINNED binary path
   # (~/.local/share/mise/installs/github-zzet-gortex/<version>/gortex), not the
   # `gortex` shim that the gemini and opencode adapters use. So bumping

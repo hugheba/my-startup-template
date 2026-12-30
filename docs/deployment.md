@@ -26,6 +26,8 @@ Root Directory is the load-bearing one: Vercel resolves the paths **inside** `ve
 
 Framework Preset needs setting by hand for the same reason: with Root Directory at the repo root there is no `package.json` with `next` beside it, so a fresh import autodetects **Other**. Leave the three commands on Auto — `vercel.json` owns them, and a console override duplicates them and drifts.
 
+The install command in `vercel.json` first deletes each `node_modules` folder. Vercel restores these folders from its build cache, and a new build on top of them fails here after approximately 10 seconds. Keep that part. A preview that Turborepo takes from its cache passes in all cases, so it does not show the fault.
+
 **Amplify** — connect the repo, set `AMPLIFY_MONOREPO_APP_ROOT=apps/web` as an env var, and map each tracking branch to its environment. `amplify.yml`'s `buildPath: '/'` already handles the root build.
 
 On a fresh clone only `main` exists. `deploy/dev` appears after the first `main` build; `deploy/stage` and `deploy/prod` are created by their first `Promote` run. Vercel's Production Branch dropdown only lists branches that already exist, so bootstrap them before that step:

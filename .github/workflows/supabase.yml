@@ -44,6 +44,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Apply the starter
+        id: starter
         if: hashFiles('starters/supabase/apply.mjs') != ''
         run: |
           node --test starters/supabase/apply.test.mjs
@@ -55,7 +56,9 @@ jobs:
           echo "$services"
           test "$services" = "app homepage"
 
-      - name: Repository checks
+      # Only for the starter: in a project that applied it, ci.yml does this.
+      - name: Repository checks with the starter applied
+        if: steps.starter.outcome == 'success'
         run: |
           pnpm format:check
           pnpm lint:md
@@ -63,13 +66,17 @@ jobs:
           pnpm verify:mise
           pnpm verify:vscode
           pnpm verify:dashboard
-          pnpm turbo run lint typecheck build test
+          pnpm turbo run lint typecheck build
+          pnpm test:unit
+          pnpm test:integration
+          pnpm -F web exec playwright install --with-deps --only-shell chromium
+          pnpm test:e2e
 
       - name: Start the stack
         run: time pnpm supabase start
 
-      - name: Row level security tests
-        run: pnpm supabase test db
+      - name: Row level security and API tests
+        run: pnpm test:supabase
 
       - name: Studio and the mail inbox answer
         run: |

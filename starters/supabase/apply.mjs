@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Adds the local Supabase stack to this project: `pnpm starter:supabase`.
-// See AGENTS.md, "Supabase starter".
+// See README.md beside this file.
 //
 //   files/         new files, copied to the repo root
 //   changes.patch  edits to files that exist
-//   package.json   dependencies for the root package.json
+//   package.json   scripts and dependencies for the root package.json
 //
 // Everything is checked before anything is written. At the end the starter
 // removes itself: the project then owns the result.
@@ -34,9 +34,9 @@ const existing = readdirSync(FILES, { recursive: true, withFileTypes: true })
 if (existing.length > 0) stop(`These files exist already: ${existing.join(', ')}`);
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-const { devDependencies } = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8'));
-for (const name of Object.keys(devDependencies)) {
-  if (pkg.devDependencies[name]) stop(`package.json already has "${name}".`);
+const { scripts, devDependencies } = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8'));
+for (const name of [...Object.keys(scripts), ...Object.keys(devDependencies)]) {
+  if (pkg.scripts[name] || pkg.devDependencies[name]) stop(`package.json already has "${name}".`);
 }
 
 try {
@@ -53,6 +53,7 @@ pkg.devDependencies = Object.fromEntries(
   ),
 );
 delete pkg.scripts['starter:supabase'];
+Object.assign(pkg.scripts, scripts);
 writeFileSync('package.json', `${JSON.stringify(pkg, null, 2)}\n`);
 
 try {
@@ -60,7 +61,7 @@ try {
   execFileSync('pnpm', ['install', '--no-frozen-lockfile'], { stdio: 'inherit' });
 } catch {
   console.error(
-    '\nx `pnpm install` failed. To undo everything: git restore . && git clean -fd supabase',
+    '\nx `pnpm install` failed. To undo everything: git restore . && git clean -fd supabase docs/supabase.md',
   );
   process.exit(1);
 }
@@ -71,4 +72,5 @@ The local Supabase stack is in the project. Next:
   1. Review with \`git status\` and \`git diff\`, then commit.
   2. Recreate the dev container. PostgreSQL and Adminer stop, their data stays.
      AGENTS.md, "Host ports", has the commands.
-  3. In the dev container: pnpm supabase start`);
+  3. In the dev container: pnpm supabase start
+The details are in docs/supabase.md.`);

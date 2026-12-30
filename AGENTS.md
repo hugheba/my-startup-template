@@ -284,12 +284,7 @@ Two more details that look like bugs if you meet them cold. Each tile carries **
 
 ### Supabase starter
 
-**`pnpm starter:supabase` replaces PostgreSQL and Adminer with a local Supabase stack**: database, auth, storage, API, Studio and a mail test inbox. It is optional, and it needs no Supabase account. Until you run it, it adds no dependency, container or application code. A project that does not want it can delete `starters/supabase/`, `.github/workflows/supabase.yml` and the script in `package.json`.
-
-- Run it on a clean Git tree. It changes nothing if the tree is not clean, if a file that it adds exists, or if a line that it edits was changed.
-- It adds `supabase/` and the Supabase CLI (Command-Line Interface), turns the `postgres` Compose profile off, publishes Studio (`23`) and the mail inbox (`13`), and replaces this section. Then it removes itself. Review the diff, commit it, and recreate the dev container.
-- To change what it adds, edit `starters/supabase/files/`. `changes.patch` holds the edits to existing files: when one of those files changes nearby, the patch no longer applies and the `Supabase` workflow fails. Regenerate it from a copy where you made the edits by hand.
-- The workflow applies the starter to a clean checkout and runs every check on each pull request. It is not a required check.
+**`pnpm starter:supabase` replaces PostgreSQL and Adminer with a local Supabase stack** that needs no Supabase account. It is optional: until you run it, it adds no dependency, container or application code. See [`starters/supabase/README.md`](starters/supabase/README.md).
 
 ## Commands cheatsheet
 

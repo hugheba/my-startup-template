@@ -20,12 +20,19 @@ const COMPOSE = '.devcontainer/docker-compose.yml';
 let root;
 let bin;
 const read = (file) => readFileSync(join(root, file), 'utf8');
+// Automatic maintenance runs in the background after a commit, and would write to
+// .git while afterEach deletes it.
+const CONFIG = [
+  'user.name=t',
+  'user.email=t@t.invalid',
+  'commit.gpgsign=false',
+  'maintenance.auto=false',
+];
 const git = (...args) =>
-  execFileSync(
-    'git',
-    ['-c', 'user.name=t', '-c', 'user.email=t@t.invalid', '-c', 'commit.gpgsign=false', ...args],
-    { cwd: root, encoding: 'utf8' },
-  );
+  execFileSync('git', [...CONFIG.flatMap((c) => ['-c', c]), ...args], {
+    cwd: root,
+    encoding: 'utf8',
+  });
 const commit = () => {
   git('add', '-A');
   git('commit', '-qm', 'test');
@@ -61,6 +68,7 @@ test('applies to a clean tree and removes itself', () => {
   assert.equal(run.status, 0, run.stderr);
   assert.match(read('.devcontainer/.env'), /^COMPOSE_PROFILES=$/m);
   assert.match(read('package.json'), /"supabase": "\d+\.\d+\.\d+"/);
+  assert.match(read('package.json'), /"test:supabase"/);
   assert.doesNotMatch(read('package.json'), /starter:supabase/);
   assert.ok(existsSync(join(root, 'supabase/config.toml')));
   assert.ok(existsSync(join(root, 'supabase/.gitignore')));

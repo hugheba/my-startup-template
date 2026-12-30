@@ -1,7 +1,10 @@
 {
   "name": "supabase-starter",
   "private": true,
-  "description": "Not a workspace. apply.mjs copies these dependencies into the root package.json.",
+  "description": "Not a workspace. apply.mjs copies the scripts and dependencies into the root package.json.",
+  "scripts": {
+    "test:supabase": "supabase test db && node --test supabase/tests/api.test.mjs"
+  },
   "devDependencies": {
     "supabase": "3.7.0"
   }

@@ -27,9 +27,9 @@ beforeEach(async () => {
   vi.stubEnv('NEXT_PUBLIC_POSTHOG_HOST', HOST);
   vi.resetModules();
   // Next.js runs this file before the page.
-  await import('@/instrumentation-client');
-  const { AnalyticsBanner } = await import('./analytics-consent');
-  const { SiteFooter } = await import('./site-footer');
+  await import('./instrumentation-client');
+  const { AnalyticsBanner } = await import('./components/analytics-consent');
+  const { SiteFooter } = await import('./components/site-footer');
   render(
     <>
       <AnalyticsBanner />

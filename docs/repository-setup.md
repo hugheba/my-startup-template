@@ -80,6 +80,7 @@ Deploy credentials, if you use them, are **environment** secrets rather than rep
 | `Unit tests`                            | `ci.yml`           |
 | `Integration tests`                     | `ci.yml`           |
 | `End-to-end tests`                      | `ci.yml`           |
+| `Generator templates`                   | `ci.yml`           |
 | `Secret scan (gitleaks)`                | `security.yml`     |
 | `Build devcontainer image`              | `devcontainer.yml` |
 

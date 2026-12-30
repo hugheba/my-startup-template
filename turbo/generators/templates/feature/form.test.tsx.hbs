@@ -1,0 +1,30 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+
+import { submit{{pascal}} } from '../actions';
+
+import { {{pascal}}Form } from './{{name}}-form';
+
+vi.mock('../actions', () => ({ submit{{pascal}}: vi.fn() }));
+
+async function send(text: string) {
+  render(<{{pascal}}Form />);
+  await userEvent.type(screen.getByLabelText('Text'), text);
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+}
+
+it('sends the text to the server action and shows the answer', async () => {
+  vi.mocked(submit{{pascal}}).mockResolvedValue({ message: 'It works' });
+  await send('hello');
+
+  expect(vi.mocked(submit{{pascal}}).mock.lastCall?.[1].get('text')).toBe('hello');
+  expect(await screen.findByText('It works')).toHaveRole('status');
+});
+
+it('shows the error from the server', async () => {
+  vi.mocked(submit{{pascal}}).mockResolvedValue({ error: 'It is wrong' });
+  await send('hello');
+
+  expect(await screen.findByText('It is wrong')).toHaveRole('status');
+});

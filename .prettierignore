@@ -32,3 +32,6 @@ docs/superpowers
 # save/commit, causing perpetual churn. Let the generator be the source
 # of truth.
 .github/instructions/
+
+# Templates with {{names}} in them. The generator formats the files that it writes.
+turbo/generators/templates/

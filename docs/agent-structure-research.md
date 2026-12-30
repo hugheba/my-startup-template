@@ -36,7 +36,7 @@ The question: which rules and tools make a coding agent put code in the correct 
 Checked in the source code and by running them on 2026-12-30:
 
 - **`turbo gen` does not use the installed `@turbo/gen`** (2.11.17). It runs `pnpm dlx @turbo/gen@<version>` and allows the install script of esbuild. The [guide][turbo] says only that you install the package for its types. The package has its own command, `gen`, which reads the same configuration.
-- **`--args` needs one value for each prompt.** For a missing value, the generator asks a question, and an agent cannot answer it. A prompt with a `when` function cannot take a value from `--args`. The `validate` function of a prompt does run.
+- **`--args` needs one value for each prompt.** For a missing value, the tool asks a question, and an agent cannot answer it. `scripts/gen.mjs` stops with an error first. A prompt with a `when` function cannot take a value from `--args`. The `validate` function of a prompt does run.
 - **Plop does not overwrite a file**, but it stops at the first file that exists, after it wrote the files before it. Our generators look at all files first.
 - **`import/no-restricted-paths` passes in silence** when it cannot find the imported file, for example behind the `@/` alias. It needs a resolver. It also does not see `import(name)` with a variable, or the type form `import('…').Name`.
 - **Next.js handles `server-only` itself**, and the package is optional ([documentation][server]). Vitest does not know it, so `vitest.config.ts` has an alias.

@@ -1,6 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
-import { join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import importPlugin from 'eslint-plugin-import';
@@ -14,13 +14,14 @@ const SOURCE = '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
 /** Top-level folders that hold no shared code. Every other one is shared code. */
 const NOT_SHARED = ['app', 'features', 'e2e', 'public', 'node_modules'];
 
-/** The file names that Next.js gives a meaning in app/. It adds a number to some image files. */
+/** The file names that Next.js gives a meaning in app/, and their tests. Some images have a number. */
 const ROUTE_FILE =
-  /^(page|layout|template|loading|error|global-error|not-found|global-not-found|forbidden|unauthorized|default|route|sitemap|robots|manifest|(icon|apple-icon|opengraph-image|twitter-image)\d*)$/;
+  /^(page|layout|template|loading|error|global-error|not-found|global-not-found|forbidden|unauthorized|default|route|sitemap|robots|manifest|(icon|apple-icon|opengraph-image|twitter-image)\d*)(\.(integration\.)?test)?\.[a-z]+$/;
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-/** (group), [param], [...param], @slot, _private and (.)intercepted, around a kebab-case name. */
+/** (group), [param], [...param], @slot, _private, %5F (a real underscore in the address) and
+ * (.)intercepted, around a kebab-case name. */
 const ROUTE_FOLDER =
-  /^(\[{1,2}(\.\.\.)?[\w-]+\]{1,2}|(\((\.{1,3})\))*[@_]?[a-z0-9]+(-[a-z0-9]+)*|\([a-z0-9]+(-[a-z0-9]+)*\))$/;
+  /^(\[{1,2}(\.\.\.)?[\w-]+\]{1,2}|(\((\.{1,3})\))*(@|_|%5F)?[a-z0-9]+(-[a-z0-9]+)*|\([a-z0-9]+(-[a-z0-9]+)*\))$/;
 
 const folders = (path) =>
   readdirSync(path, { withFileTypes: true })
@@ -28,9 +29,9 @@ const folders = (path) =>
     .map((entry) => entry.name);
 
 /** One zone for each folder that exists, so a new feature has its rules without a change here. */
-function zones(appRoot) {
-  const topLevel = folders(appRoot);
-  const features = topLevel.includes('features') ? folders(join(appRoot, 'features')) : [];
+function zones(appRoot, sourceRoot) {
+  const topLevel = folders(sourceRoot);
+  const features = topLevel.includes('features') ? folders(join(sourceRoot, 'features')) : [];
   const shared = topLevel.filter((name) => !NOT_SHARED.includes(name));
 
   return [
@@ -49,10 +50,21 @@ function zones(appRoot) {
     {
       // The files beside app/ (proxy.ts, next.config.ts) may import everything, like app/.
       target: [...shared, 'features'],
-      from: '*.*',
+      from: [...new Set([sourceRoot, appRoot])].map((root) => join(root, '*.*')),
       message:
         'Features and shared code must not import the files in the root of the app. Move the code that both need to lib/.',
     },
+    ...(basename(dirname(appRoot)) === 'apps'
+      ? [
+          {
+            target: appRoot,
+            from: dirname(appRoot),
+            except: [`./${basename(appRoot)}`],
+            message:
+              'An app must not import another app. Move the code that both need to a package in packages/.',
+          },
+        ]
+      : []),
     ...features.map((name) => ({
       target: `features/${name}`,
       from: 'features',
@@ -76,7 +88,9 @@ const fileNames = {
   },
   create: (context) => ({
     Program(node) {
-      const path = relative(context.options[0], context.filename).split(sep);
+      const path = relative(context.options[0], context.filename)
+        .split(sep)
+        .filter((part) => part !== '..'); // e2e/ is beside src/
       const name = path.pop();
       const report = (messageId, wrong) =>
         context.report({ node, loc: { line: 1, column: 0 }, messageId, data: { name: wrong } });
@@ -88,13 +102,15 @@ const fileNames = {
       // `user-menu.integration.test.tsx` has the parts user-menu, integration, test and tsx.
       const parts = name.split('.');
       if (!parts.every((part) => KEBAB.test(part))) report('kebab', name);
-      else if (inApp && !ROUTE_FILE.test(parts[0])) report('route', name);
+      else if (inApp && !ROUTE_FILE.test(name)) report('route', name);
       else if (path.length === 1 && path[0] === 'features') report('feature', name);
     },
   }),
 };
 
 const SERVER_PACKAGE = /^(server-only|next\/(headers|cache|server))$/;
+/** Next.js runs this file in the browser, and it does not need 'use client'. */
+const BROWSER_ENTRY = /^instrumentation-client\.[jt]sx?$/;
 const MARKED_SERVER_ONLY = /^import ['"]server-only['"]/m;
 
 const typesOnly = (node) =>
@@ -109,11 +125,13 @@ const noServerCodeInClient = {
     schema: [{ type: 'string' }],
     messages: {
       server:
-        '"{{source}}" runs only on the server, and this file runs in the browser ("use client"). Read the data in a server component and pass it as a prop, or call a server action from actions.ts.',
+        '"{{source}}" runs only on the server, and this file runs in the browser. Read the data in a server component and pass it as a prop, or call a server action from actions.ts.',
     },
   },
   create(context) {
-    const isClient = context.sourceCode.ast.body.some((node) => node.directive === 'use client');
+    const isClient =
+      BROWSER_ENTRY.test(basename(context.filename)) ||
+      context.sourceCode.ast.body.some((node) => node.directive === 'use client');
     if (!isClient) return {};
 
     function check(node) {
@@ -139,7 +157,7 @@ const noServerCodeInClient = {
   },
 };
 
-/** Forms of import that import/no-restricted-paths does not read. */
+/** Forms of import that import/no-restricted-paths does not read. The base rules reject require(). */
 const HIDDEN_IMPORTS = [
   {
     selector: 'ImportExpression[source.type!="Literal"]',
@@ -154,17 +172,20 @@ const HIDDEN_IMPORTS = [
 ];
 
 /**
- * @param {string} appRoot the absolute path of the folder that holds app/
+ * @param {string} appRoot the absolute path of the app: the folder that holds tsconfig.json
  * @returns {import("eslint").Linter.Config[]}
  */
 export default function appStructure(appRoot) {
   const tsconfig = join(appRoot, 'tsconfig.json');
-  // `basePath` keeps these rules correct from the root of the repository too (the commit hook).
-  const only = (...files) => ({ basePath: appRoot, files });
+  // Like Next.js: src/app counts only when there is no app/ in the root.
+  const inSrc = !existsSync(join(appRoot, 'app')) && existsSync(join(appRoot, 'src/app'));
+  const sourceRoot = inSrc ? join(appRoot, 'src') : appRoot;
 
   return [
     {
-      ...only(SOURCE),
+      // `basePath` keeps these rules correct from the root of the repository too (the commit hook).
+      basePath: appRoot,
+      files: [SOURCE],
       plugins: {
         import: importPlugin,
         structure: {
@@ -177,20 +198,26 @@ export default function appStructure(appRoot) {
         },
       },
       rules: {
-        'import/no-restricted-paths': ['error', { basePath: appRoot, zones: zones(appRoot) }],
-        'structure/file-names': ['error', appRoot],
+        'import/no-restricted-paths': [
+          'error',
+          { basePath: sourceRoot, zones: zones(appRoot, sourceRoot) },
+        ],
+        'structure/file-names': ['error', sourceRoot],
         'structure/no-server-code-in-client': ['error', tsconfig],
         'no-restricted-syntax': ['error', ...HIDDEN_IMPORTS],
       },
     },
     {
-      ...only('features/*/queries.ts'),
+      basePath: sourceRoot,
+      files: ['features/*/queries.ts'],
       rules: {
         'no-restricted-syntax': [
           'error',
           ...HIDDEN_IMPORTS,
           {
-            selector: 'Program:not(:has(ImportDeclaration[source.value="server-only"]))',
+            // The compiler removes an import of types, so it does not count.
+            selector:
+              'Program:not(:has(ImportDeclaration[source.value="server-only"][importKind!="type"][specifiers.length=0]))',
             message:
               "Add `import 'server-only';` at the top. Queries read private data, and this line stops the build if browser code imports them.",
           },
@@ -198,7 +225,8 @@ export default function appStructure(appRoot) {
       },
     },
     {
-      ...only('features/*/actions.ts'),
+      basePath: sourceRoot,
+      files: ['features/*/actions.ts'],
       rules: {
         'no-restricted-syntax': [
           'error',

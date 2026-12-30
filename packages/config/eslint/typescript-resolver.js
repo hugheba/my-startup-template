@@ -24,6 +24,15 @@ function compilerOptions(tsconfig) {
 }
 
 export function resolve(source, file, { tsconfig }) {
-  const { resolvedModule } = ts.resolveModuleName(source, file, compilerOptions(tsconfig), ts.sys);
-  return resolvedModule ? { found: true, path: resolvedModule.resolvedFileName } : { found: false };
+  const find = (host) =>
+    ts.resolveModuleName(source, file, compilerOptions(tsconfig), host).resolvedModule
+      ?.resolvedFileName;
+  // TypeScript looks for `globals.css.ts`, so a second search answers with the stylesheet itself.
+  const path =
+    find(ts.sys) ??
+    find({
+      ...ts.sys,
+      fileExists: (name) => ts.sys.fileExists(name.replace(/\.ts$/, '')),
+    })?.replace(/\.ts$/, '');
+  return path ? { found: true, path } : { found: false };
 }

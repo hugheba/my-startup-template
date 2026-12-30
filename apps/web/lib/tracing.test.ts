@@ -1,4 +1,8 @@
 // @vitest-environment node
+import { EventEmitter } from 'node:events';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+
 import { context, createTraceState, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { ReadableSpan } from '@opentelemetry/sdk-trace';
 import {
@@ -9,6 +13,9 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { safeSpan, startTracing } from './tracing';
+
+vi.mock('node:http', () => ({ request: vi.fn() }));
+vi.mock('node:https', () => ({ request: vi.fn() }));
 
 /** One span with the shape that Next.js records, and a visitor's trace state as its parent. */
 function record(
@@ -153,6 +160,41 @@ describe('safeSpan', () => {
 });
 
 describe('startTracing', () => {
+  it.each([
+    ['http://collector.example.test:4318/', httpRequest, 200],
+    ['https://collector.example.test/', httpsRequest, 200],
+    ['https://collector.example.test/', httpsRequest, 503],
+  ])('sends each span through safeSpan to %s', async (address, request, statusCode) => {
+    let body = '';
+    vi.mocked(request).mockImplementationOnce(() => {
+      const sent = Object.assign(new EventEmitter(), {
+        end(data: Uint8Array) {
+          body = new TextDecoder().decode(data);
+          sent.emit('response', { statusCode, resume: vi.fn() });
+        },
+      });
+      return sent as unknown as ReturnType<typeof httpRequest>;
+    });
+    const provider = startTracing(address, 'x-key=1');
+    trace
+      .getTracer('test')
+      .startSpan('GET', { attributes: { 'http.method': 'GET', 'http.target': '/?SECRET' } })
+      .end();
+
+    const stopped = provider?.shutdown();
+    if (statusCode === 200) await stopped;
+    else await expect(stopped).rejects.toThrow('The collector answered 503');
+    expect(request).toHaveBeenLastCalledWith(
+      new URL(`${address}v1/traces`),
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'x-key': '1', 'content-type': 'application/json' },
+      }),
+    );
+    expect(body).toContain('http.method');
+    expect(body).not.toContain('SECRET');
+  });
+
   it("does not pass on the text of a visitor's trace headers", () => {
     const provider = startTracing('http://collector.example.test:4318');
     const traceId = 'a'.repeat(32);

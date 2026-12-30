@@ -138,8 +138,10 @@ jobs:
       - name: Rename script tests
         run: pnpm test:scripts
 
-      - name: Lint + Typecheck + Build + Test
-        run: pnpm turbo run lint typecheck build test
+      # The Vitest and Playwright tests are not here: each kind has its own job
+      # below, so that nothing runs twice.
+      - name: Lint + Typecheck + Build
+        run: pnpm turbo run lint typecheck build
 
       # A green `next build` does not mean the app runs. A server component
       # that reads a missing env var, a runtime-only import that resolved at
@@ -178,11 +180,61 @@ jobs:
         env:
           NEXT_PUBLIC_APP_URL: http://localhost:3000
 
-      # Proves that analytics stays off without consent, and stops on request.
-      # Its build has a made-up PostHog token and host, and the test answers for
-      # that host, so no real service is used. After the boot check, because it
-      # replaces the build. A step in this job for the reason given above it.
-      - name: Browser test of the privacy choices
-        run: |
-          pnpm -F web exec playwright install --with-deps --only-shell chromium
-          pnpm -F web test:e2e
+  # The three test jobs. Each `name` is a status check that branch protection can
+  # require, so the warning above verify-vscode applies to them too. They have no
+  # path filter: a required check that does not report blocks the PR forever.
+  #
+  # `pnpm test:unit` is `pnpm -r`, not Turborepo. `turbo run` exits 0 when no
+  # workspace has the script, and can replay an old pass from its cache.
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+
+      # Also fails below a coverage limit in vitest.config.ts.
+      - run: pnpm test:unit
+
+      # A failed run needs the report most, so this step runs then too.
+      - name: Keep the coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: |
+            apps/*/coverage
+            packages/*/coverage
+          if-no-files-found: error
+
+  integration-tests:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:integration
+
+  # Today: proves that analytics stays off without consent, and stops on request.
+  # The build has a made-up PostHog token and host, and the test answers for that
+  # host, so no real service is used.
+  end-to-end-tests:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F web exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:e2e

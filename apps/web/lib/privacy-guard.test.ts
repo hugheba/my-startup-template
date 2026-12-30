@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 
-import { findPlaceholders, isPublicBuild } from './privacy-guard';
+import { describe, expect, it, vi } from 'vitest';
+
+import { assertPolicyIsFinished, findPlaceholders, isPublicBuild } from './privacy-guard';
+
+// The real policy loses its placeholders in each project, so these tests bring their own text.
+vi.mock('node:fs', () => {
+  const readFileSync = vi.fn();
+  return { readFileSync, default: { readFileSync } };
+});
 
 describe('isPublicBuild', () => {
   // A missed row here publishes "[[Company name]]" to real visitors.
@@ -30,4 +38,25 @@ describe('isPublicBuild', () => {
 it('finds a placeholder that is split over two lines', () => {
   expect(findPlaceholders('<p>We are [[Company\n  name]].</p>')).toHaveLength(1);
   expect(findPlaceholders('<p>We are Acme.</p>')).toEqual([]);
+});
+
+describe('assertPolicyIsFinished', () => {
+  const production = { VERCEL_ENV: 'production' };
+
+  it('stops a production build and names each placeholder and its file', () => {
+    vi.mocked(readFileSync).mockReturnValue('We are [[Company name]].');
+    expect(() => assertPolicyIsFinished(production)).toThrow(
+      /2 placeholder\(s\)[^]*privacy\/page\.tsx: \[\[Company name\]\][^]*privacy-policy\.ts/,
+    );
+  });
+
+  it('lets a production build continue when the policy is finished', () => {
+    vi.mocked(readFileSync).mockReturnValue('We are Acme.');
+    expect(() => assertPolicyIsFinished(production)).not.toThrow();
+  });
+
+  it('lets a preview build continue with placeholders', () => {
+    vi.mocked(readFileSync).mockReturnValue('We are [[Company name]].');
+    expect(() => assertPolicyIsFinished({ VERCEL_ENV: 'preview' })).not.toThrow();
+  });
 });

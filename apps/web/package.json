@@ -11,6 +11,8 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit --coverage",
+    "test:integration": "vitest run --project integration",
     "test:e2e": "NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=phc_e2e NEXT_PUBLIC_POSTHOG_HOST=https://posthog.invalid next build && playwright test",
     "clean": "rm -rf .next .turbo *.tsbuildinfo"
   },
@@ -39,6 +41,7 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "4.1.12",
     "eslint": "9.39.5",
     "jsdom": "30.0.1",
     "tailwindcss": "4.3.5",

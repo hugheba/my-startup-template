@@ -35,6 +35,7 @@ Records are **immutable once accepted**. A decision that changes gets a new reco
 | [0019](0019-renovate-for-updates.md)                   | Renovate for dependency updates                                | Superseded by **0020**     |
 | [0020](0020-dependabot-for-all-updates.md)             | Dependabot for all dependency updates                          | Accepted — supersedes 0019 |
 | [0021](0021-one-host-port-block-per-project.md)        | One host port block per project                                | Accepted                   |
+| [0023](0023-three-test-levels-and-coverage-limits.md)  | Three test levels, and coverage limits that only go up         | Accepted — amends **0016** |
 
 ## Adding a record
 

@@ -11,7 +11,7 @@ An instruction in a document is not a guarantee. The sources in [the research no
 
 ## Decision
 
-**Folders by feature, and imports in one direction:** shared code, then `features/`, then `app/`. A feature does not import another feature. [Structure of apps/web](../app-structure.md) has the table. There is no `src` folder, because the app had none and a move has no benefit.
+**Folders by feature, and imports in one direction:** shared code, then `features/`, then `app/`. A feature does not import another feature. [Structure of apps/web](../app-structure.md) has the table. There is no `src` folder, because the app had none and a move has no benefit. A project that has `src/app` can copy the rules and the generators without a change. An app does not import another app in `apps/`.
 
 **`packages/` is for a second app.** Until there is one, a package only adds a boundary that nobody needs. Basic components are in `components/ui`, where shadcn/ui writes them.
 
@@ -39,5 +39,8 @@ A lint rule sees an import, not what the code does. These gaps stay:
 - **A browser file that imports server code through a second file.** ESLint reads one import at a time. `server-only` stops the Next.js build in that case, if the server file has that line. `queries.ts` must have it.
 - **A path that is not plain text**, for example `import(name)`. The rules reject the form, because they cannot read it.
 - **Two features that depend on each other through data**, for example the same database table.
+- **The generators know one app, `apps/web`.** There is no second app to test a choice with.
+- **Two generators that run at the same moment with the same name** can write the same files. A generator looks for existing files before the first write, not during it.
+- **A folder that is a symbolic link.** The generators follow it, like every other tool.
 
 `Generator templates` builds the app and runs the browser tests one more time, so each pull request uses a few more minutes of CI. It blocks a merge only after someone adds it to branch protection ([repository setup, §6](../repository-setup.md#6-branch-protection-on-main)).

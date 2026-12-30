@@ -3,9 +3,19 @@
  * templates cannot become old. `--quick` leaves out the build and the browser tests. */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const git = (...args) =>
@@ -104,7 +114,23 @@ for (const file of Object.keys(first)) rmSync(join(copy, file));
 assert.deepEqual(generate(), first, 'The second run gave different files.');
 console.log('pass  each generator, two times with the same result');
 
+// Pages that people wrote: the generated page cannot have the same address.
+const OTHER_PAGES = ['app/generated-api/route.ts', 'app/(group)/generated-old/page.jsx'];
+for (const file of OTHER_PAGES) {
+  mkdirSync(dirname(join(copy, 'apps/web', file)), { recursive: true });
+  writeFileSync(join(copy, 'apps/web', file), '');
+}
+const before = newFiles();
+
 const REJECTED = [
+  // Nobody answers a question here, so a wrong number of values is an error.
+  [['feature', '--args', '_'], /pnpm gen feature --args <name>/],
+  [['component', '--args', 'badge'], /pnpm gen component --args <name> <feature or "ui">/],
+  [['component', '--args', 'badge', 'ui', 'more'], /pnpm gen component --args/],
+  [['no-such-generator', '--args', 'g2'], /pnpm gen feature --args <name>/],
+  [['no-such-generator'], /pnpm gen feature --args <name>/],
+  [['route', '--args', 'generated-api', 'g1'], /route\.ts already answers \/generated-api/],
+  [['route', '--args', 'generated-old', 'g1'], /page\.jsx already answers \/generated-old/],
   [['feature', '--args', 'g1'], /already exist/],
   [['component', '--args', 'generated-badge', 'ui'], /already exist/],
   [['route', '--args', 'g1', 'g1'], /already answers \/g1/],
@@ -123,8 +149,32 @@ for (const [command, reason] of REJECTED) {
   assert.ok(!ok, `pnpm gen ${command.join(' ')} must fail`);
   assert.match(output, reason);
 }
-assert.deepEqual(newFiles(), first, 'A rejected command changed a file.');
+assert.deepEqual(newFiles(), before, 'A rejected command changed a file.');
+rmSync(join(copy, 'apps/web/app/generated-api'), { recursive: true });
+rmSync(join(copy, 'apps/web/app/(group)'), { recursive: true });
 console.log('pass  wrong names and existing files are rejected, and nothing changes');
+
+// A project can have a src folder. The browser tests stay beside it.
+const inCopy = (path) => join(copy, 'apps/web', path);
+mkdirSync(inCopy('src'));
+for (const name of ['app', 'features']) renameSync(inCopy(name), inCopy(`src/${name}`));
+for (const command of [
+  ['feature', '--args', 'g2'],
+  ['route', '--args', 'g2', 'g2'],
+]) {
+  const { ok, output } = gen(...command);
+  assert.ok(ok, output);
+}
+for (const file of ['src/features/g2/queries.ts', 'src/app/g2/page.tsx', 'e2e/g2.e2e.ts']) {
+  assert.ok(existsSync(inCopy(file)), `${file} is missing`);
+}
+for (const file of ['src/features/g2', 'src/app/g2', 'e2e/g2.e2e.ts']) {
+  rmSync(inCopy(file), { recursive: true });
+}
+for (const name of ['app', 'features']) renameSync(inCopy(`src/${name}`), inCopy(name));
+rmSync(inCopy('src'), { recursive: true });
+assert.deepEqual(newFiles(), first);
+console.log('pass  the generators use src/ when the app has it');
 
 await run(
   'format:check',
@@ -135,4 +185,11 @@ await run(
 );
 await run('test:unit');
 await run('test:integration');
-if (!process.argv.includes('--quick')) await run('test:e2e');
+if (!process.argv.includes('--quick')) {
+  // People change a feature after they make it, and the test of its page must still pass.
+  writeFileSync(
+    inCopy('features/g1/components/g1-panel.tsx'),
+    'export const G1Panel = () => <p>Changed</p>;\n',
+  );
+  await run('test:e2e');
+}

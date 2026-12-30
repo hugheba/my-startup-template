@@ -24,7 +24,7 @@
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "gen": "gen run",
+    "gen": "node scripts/gen.mjs",
     "clean": "turbo run clean && rm -rf node_modules .turbo",
     "bmad:init": "npx -y bmad-method@6.10.0 install --yes --tools claude-code --modules bmm,bmb,cis,tea --set core.output_folder=docs/bmad-output",
     "bmad:init:interactive": "npx -y bmad-method@6.10.0 install",

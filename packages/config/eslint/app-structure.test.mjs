@@ -14,13 +14,16 @@ import next from './next.js';
 const app = realpathSync(mkdtempSync(join(tmpdir(), 'app-structure-')));
 after(() => rmSync(app, { recursive: true }));
 
+const tsconfig = (alias) =>
+  JSON.stringify({
+    compilerOptions: { module: 'ESNext', moduleResolution: 'Bundler', paths: { '@/*': [alias] } },
+  });
 const files = {
   'package.json': '{}',
-  'tsconfig.json': JSON.stringify({
-    compilerOptions: { module: 'ESNext', moduleResolution: 'Bundler', paths: { '@/*': ['./*'] } },
-  }),
+  'tsconfig.json': tsconfig('./*'),
   'proxy.ts': 'export const proxy = 1;',
   'app/layout.tsx': 'export const layout = 1;',
+  'app/globals.css': '',
   'components/ui/button.tsx': 'export const Button = 1;',
   'lib/utils.ts': 'export const cn = 1;',
   'lib/database.ts': "import 'server-only';\n\nexport const database = 1;",
@@ -29,23 +32,27 @@ const files = {
   'features/orders/components/list.tsx': 'export const List = 1;',
   'features/users/validation.ts': 'export const validate = 1;',
 };
-for (const [path, text] of Object.entries(files)) {
-  mkdirSync(dirname(join(app, path)), { recursive: true });
-  writeFileSync(join(app, path), text);
-}
+const write = (root, path, text) => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+};
+for (const [path, text] of Object.entries(files)) write(app, path, text);
 
-const eslint = new ESLint({
-  cwd: app,
-  overrideConfigFile: true,
-  overrideConfig: [...next, ...appStructure(app)],
-});
+const linterFor = (root) =>
+  new ESLint({
+    cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: [...next, ...appStructure(root)],
+  });
+const eslint = linterFor(app);
 
 /** The errors for one file, without the rules that this file does not test. */
 async function errors(path, code, linter = eslint, root = app) {
   const [result] = await linter.lintText(code, { filePath: join(root, path) });
   return result.messages
     .filter(
-      ({ fatal, ruleId }) => fatal || /^(import|structure)\/no|file-names|syntax/.test(ruleId),
+      ({ fatal, ruleId }) =>
+        fatal || /^(import|structure)\/no|file-names|syntax|no-require/.test(ruleId),
     )
     .map(({ ruleId, severity, message }) => {
       assert.equal(severity, 2, `${ruleId} must be an error, not a warning`);
@@ -91,6 +98,11 @@ describe('imports go one way: shared code, then features, then app', () => {
   bad('lib/new.ts', "import '../proxy';", root);
   bad('features/users/new.ts', "import '@/proxy';", root);
 
+  // TypeScript does not find a stylesheet, but Next.js imports it.
+  bad('components/new.tsx', "import '@/app/globals.css';", shared);
+  bad('features/users/new.ts', "import '../../app/globals.css';", feature);
+  good('app/new/page.tsx', "import '../globals.css';");
+
   good('app/page.tsx', "import '@/features/users/validation';\nimport '../lib/utils';");
   good('proxy.ts', "import '@/features/users/validation';\nimport './lib/utils';");
   good('features/users/new.ts', "import '@/lib/utils';\nimport '@/components/ui/button';");
@@ -108,12 +120,8 @@ describe('a feature does not import another feature', () => {
 
   it('covers a new feature folder without a change to the rules', async () => {
     mkdirSync(join(app, 'features/billing'));
-    const linter = new ESLint({
-      cwd: app,
-      overrideConfigFile: true,
-      overrideConfig: [...next, ...appStructure(app)],
-    });
-    const found = await errors('features/billing/a.ts', "import '../users/validation';", linter);
+    const code = "import '../users/validation';";
+    const found = await errors('features/billing/a.ts', code, linterFor(app));
     assert.match(found.join(), /"billing" must not import another feature/);
   });
 });
@@ -122,6 +130,9 @@ describe('no import hides from the rules', () => {
   bad('lib/new.ts', 'export const load = () => import(`@/app/layout`);', /plain text in quotes/);
   bad('lib/new.ts', 'export const load = (a: string) => import(a);', /plain text in quotes/);
   bad('lib/new.ts', "export type A = import('@/app/layout').A;", /Write `import type/);
+  // The base rules reject every require(), so the import rules do not need to read it.
+  bad('components/new.jsx', "'use client';\nrequire('server-only');", /no-require-imports/);
+  bad('lib/new.cjs', 'module.exports = (name) => require(name);', /no-require-imports/);
   // The two files with a rule of their own keep these rules.
   const load = 'export const load = (a: string) => import(a);';
   bad('features/users/queries.ts', `import 'server-only';\n${load}`, /plain text in quotes/);
@@ -148,6 +159,19 @@ describe('server code stays out of browser code', () => {
   );
   good('features/orders/components/new.tsx', "import '../queries';\nimport 'next/headers';");
 
+  // Next.js runs this file in the browser, and it has no 'use client'.
+  for (const path of ['@/lib/database', 'next/headers', 'node:fs']) {
+    bad('instrumentation-client.ts', `import '${path}';`, server);
+  }
+  good('instrumentation-client.integration.test.ts', "import 'node:fs';");
+
+  // The compiler removes an import of types, and the protection with it.
+  for (const code of [
+    "import type {} from 'server-only';",
+    "import { type A } from 'server-only';",
+  ]) {
+    bad('features/users/queries.ts', code, /Add `import 'server-only';`/);
+  }
   bad('features/users/queries.ts', 'export const a = 1;', /Add `import 'server-only';`/);
   good('features/users/queries.ts', "import 'server-only';");
   bad(
@@ -171,6 +195,8 @@ describe('file names', () => {
   bad('features/userProfile/queries.test.ts', '', kebab('userProfile'));
   bad('app/userProfile/page.tsx', '', kebab('userProfile'));
   bad('app/user-menu.tsx', '', /file-names: app\/ holds only .*Move "user-menu.tsx" to features/);
+  bad('app/page2.tsx', '', /file-names: app\/ holds only/);
+  bad('app/page.helpers.tsx', '', /file-names: app\/ holds only/);
   bad('app/_components/menu.tsx', '', /file-names: app\/ holds only/);
   bad('features/menu.ts', '', /file-names: Move "menu.ts" into a folder of one feature/);
 
@@ -182,11 +208,47 @@ describe('file names', () => {
     'app/page.tsx',
     'app/global-error.test.tsx',
     'app/opengraph-image2.tsx',
+    'app/page.integration.test.tsx',
+    'app/%5Fhealth/route.ts',
     'app/(marketing)/@modal/(..)photo/[photoId]/page.tsx',
     'app/docs/[[...slug]]/route.ts',
   ]) {
     good(path, '');
   }
+});
+
+describe('an app with a src folder, beside a second app', () => {
+  const web = join(app, 'monorepo/apps/web');
+  for (const [path, text] of Object.entries(files)) {
+    const inSrc = /^(app|components|features|lib|proxy)\b/.test(path);
+    write(web, inSrc ? `src/${path}` : path, path === 'tsconfig.json' ? tsconfig('./src/*') : text);
+    write(join(web, '../admin'), path, text);
+  }
+  write(web, 'next.config.ts', '');
+  const linter = linterFor(web);
+  const check = (path, code, expected) =>
+    it(`${expected ? 'rejects' : 'accepts'} ${path}: ${code.replaceAll('\n', ' ')}`, async () => {
+      const found = await errors(path, code, linter, web);
+      assert.equal(found.length, expected ? 1 : 0, found.join('\n') || 'no error');
+      if (expected) assert.match(found[0], expected);
+    });
+
+  check('src/lib/new.ts', "import '@/app/layout';", /Shared code must not import/);
+  check('src/lib/new.ts', "import '../proxy';", /files in the root of the app/);
+  check('src/lib/new.ts', "import '../../next.config';", /files in the root of the app/);
+  check('src/features/users/new.ts', "import '@/features/orders/queries';", /another feature/);
+  check('src/features/users/queries.ts', '', /Add `import 'server-only';`/);
+  check('src/instrumentation-client.ts', "import 'next/headers';", /runs only on the server/);
+  check('src/app/[orderId]/page.tsx', "import '@/features/orders/queries';");
+  check('src/app/menu.tsx', '', /app\/ holds only/);
+  check('e2e/BadName.e2e.ts', '', /kebab-case/);
+  check('e2e/orders.e2e.ts', '');
+
+  const other = /must not import another app.*packages\//;
+  check('src/lib/new.ts', "import '../../../admin/lib/utils';", other);
+  check('src/app/page.tsx', "import '../../../admin/features/users/validation';", other);
+  check('next.config.ts', "import '../admin/lib/utils';", other);
+  check('next.config.ts', "import './src/lib/utils';");
 });
 
 describe('the rules are on in apps/web', () => {

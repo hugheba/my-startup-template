@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { globSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import appStructure from '@my-startup-template/eslint-config/app-structure';
 import reactLibConfig from '@my-startup-template/eslint-config/react-lib';
@@ -11,20 +12,22 @@ import nextPlugin from '@next/eslint-plugin-next';
  * repo root (as the hook does), only this file is consulted. To match the
  * coverage of `pnpm -F web lint` and `pnpm -F @my-startup-template/ui lint`,
  * we apply react-lib globally, and the Next-specific and structure rules scoped to
- * apps/web.
+ * each Next.js app in apps/.
  *
  * Individual workspace `eslint.config.mjs` files still exist — they're used by
  * the per-workspace `lint` script (run from inside the workspace dir).
  */
+const apps = globSync('apps/*/next.config.{ts,js,mjs}', { cwd: import.meta.dirname }).map(dirname);
+
 export default [
   ...reactLibConfig,
   {
-    files: ['apps/web/**/*.{ts,tsx,js,jsx}'],
+    files: apps.map((app) => `${app}/**/*.{ts,tsx,js,jsx}`),
     plugins: { '@next/next': nextPlugin },
     rules: {
       ...nextPlugin.configs.recommended.rules,
       ...nextPlugin.configs['core-web-vitals'].rules,
     },
   },
-  ...appStructure(join(import.meta.dirname, 'apps/web')),
+  ...apps.flatMap((app) => appStructure(join(import.meta.dirname, app))),
 ];

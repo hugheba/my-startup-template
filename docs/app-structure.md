@@ -1,6 +1,6 @@
 # Structure of apps/web
 
-There is no `src` folder. **Make new code with a generator**, then change it. Each one writes the tests too, and the result passes every check:
+There is no `src` folder here; the rules and the generators also accept one. **Make new code with a generator**, then change it. Each one writes the tests too, and the result passes every check:
 
 ```bash
 pnpm gen feature --args order-history               # features/order-history/

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, globSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { PlopTypes } from '@turbo/gen';
 
@@ -20,7 +20,12 @@ const title = (name: string) =>
 
 export default function generator(plop: PlopTypes.NodePlopAPI): void {
   const root = plop.getDestBasePath();
-  const exists = (path: string) => existsSync(join(root, WEB, path));
+  // Like Next.js: src/app counts only when there is no app/ in the root.
+  const inSrc =
+    !existsSync(join(root, WEB, 'app')) && existsSync(join(root, WEB, 'src/app')) ? 'src' : '';
+  /** The path from the root of the repository. The browser tests are beside src/, not in it. */
+  const place = (path: string) => join(WEB, path.startsWith('e2e/') ? '' : inSrc, path);
+  const exists = (path: string) => existsSync(join(root, place(path)));
 
   /** One `add` action for each `[template, path in apps/web]`, or an error before the first write. */
   function write(files: [string, string][], data: object): PlopTypes.ActionType[] {
@@ -30,7 +35,7 @@ export default function generator(plop: PlopTypes.NodePlopAPI): void {
         `Nothing was written, because these files already exist in ${WEB}: ${existing.join(', ')}. Use another name.`,
       );
     }
-    const paths = files.map(([, path]) => join(WEB, path));
+    const paths = files.map(([, path]) => place(path));
     return [
       ...files.map(([template], index) => ({
         type: 'add',
@@ -128,9 +133,10 @@ export default function generator(plop: PlopTypes.NodePlopAPI): void {
             return `"${route}" is not a correct path. For each part between slashes: ${NAME_RULE}`;
           }
           // app/(marketing)/privacy/page.tsx also answers /privacy: a (group) is not in the address.
-          const taken = globSync('**/page.tsx', { cwd: join(root, WEB, 'app') }).find(
-            (page) => page.replaceAll(/\([^)]*\)\//g, '') === `${route}/page.tsx`,
-          );
+          // A page and a route handler cannot have the same address.
+          const taken = globSync('**/{page,route}.{tsx,ts,jsx,js}', {
+            cwd: join(root, place('app')),
+          }).find((file) => dirname(file.replaceAll(/\([^)]*\)\//g, '')) === route);
           return !taken || `app/${taken} already answers /${route}. Use another path.`;
         },
       },

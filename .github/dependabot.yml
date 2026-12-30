@@ -28,6 +28,10 @@ updates:
       commitlint:
         patterns: ['@commitlint/*']
         update-types: [major]
+      # The coverage package must have the exact version of Vitest.
+      vitest:
+        patterns: ['vitest', '@vitest/*']
+        update-types: [major]
     ignore:
       # ESLint 10 removed context.getFilename(), which eslint-plugin-react
       # still calls — it throws "contextOrFilename.getFilename is not a

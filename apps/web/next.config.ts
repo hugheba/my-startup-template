@@ -3,6 +3,10 @@ import { fileURLToPath } from 'node:url';
 
 import type { NextConfig } from 'next';
 
+import { assertPolicyIsFinished } from './lib/privacy-guard';
+
+assertPolicyIsFinished(process.env);
+
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Vercel sets VERCEL=1 in every build environment.

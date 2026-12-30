@@ -1,6 +1,33 @@
+import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+const webRoot = fileURLToPath(new URL('.', import.meta.url));
+
+/* Coverage limits, in percent. They only go up, and only the owner approves a new
+ * entry in `exclude` below. See "Testing" in AGENTS.md. */
+const LIMIT = { lines: 80, statements: 80, branches: 80, functions: 80 };
+const CRITICAL_LIMIT = { lines: 90, statements: 90, branches: 90, functions: 90 };
+
+/* Code where a mistake costs money or shows private data. Add the folder of each payment,
+ * sign-in, permission or personal data feature here, in the pull request that adds it.
+ * Each line must reach the limit on its own. */
+const CRITICAL = [
+  // Decide if a visitor is tracked, and what may leave the browser.
+  'lib/analytics.ts',
+  'instrumentation-client.ts',
+  'components/analytics-consent.tsx',
+  // What the visitor is told about personal data, and the check that stops an unfinished policy.
+  'app/**/privacy/**/*.{ts,tsx}',
+  'lib/privacy-*.ts',
+];
+// Vitest passes a limit that matches no file, so a renamed file would lose its limit in silence.
+for (const pattern of CRITICAL) {
+  if (globSync(pattern, { cwd: webRoot }).length === 0) {
+    throw new Error(`vitest.config.ts: the CRITICAL entry "${pattern}" matches no file.`);
+  }
+}
 
 // Vitest runs the components in this app, so it needs three things Next
 // normally provides and Vitest does not. Each block below is one of them, and
@@ -36,7 +63,7 @@ export default defineConfig({
     // resolve at test time. Mirrored here by hand rather than adding
     // vite-tsconfig-paths — one alias is not worth a dependency, but it IS a
     // second place the mapping lives, so change both together.
-    alias: { '@': fileURLToPath(new URL('.', import.meta.url)) },
+    alias: { '@': webRoot },
   },
 
   test: {
@@ -53,5 +80,44 @@ export default defineConfig({
     // no-undef honest. The cost is that Testing Library's automatic cleanup
     // does not self-register, which vitest.setup.ts handles.
     globals: false,
+
+    // `extends: true`: a Vitest 4 project does not inherit the settings above without it.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['**/*.test.{ts,tsx}'],
+          exclude: [...configDefaults.exclude, '**/*.integration.test.{ts,tsx}'],
+        },
+      },
+      {
+        extends: true,
+        test: { name: 'integration', include: ['**/*.integration.test.{ts,tsx}'] },
+      },
+    ],
+
+    // Measured by `pnpm test:unit` only: integration tests must not hide a missing unit test.
+    coverage: {
+      provider: 'v8',
+      // Without this, Vitest counts only the files that a test imports.
+      include: ['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
+      exclude: [
+        // Generated.
+        '.next/**',
+        '**/*.d.ts',
+        // The tests themselves.
+        '**/*.test.{ts,tsx}',
+        'e2e/**',
+        // Settings of development tools. next.config.ts is not here: it decides how the site is built.
+        '{eslint,playwright,postcss,tailwind}.config.{ts,mjs}',
+      ],
+      // The report matters most when a test failed.
+      reportOnFailure: true,
+      thresholds: {
+        ...LIMIT,
+        ...Object.fromEntries(CRITICAL.map((pattern) => [pattern, CRITICAL_LIMIT])),
+      },
+    },
   },
 });

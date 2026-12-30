@@ -1,0 +1,280 @@
+import type { CaptureResult, PostHogConfig } from 'posthog-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CONSENT_VERSION, POLICY_VERSION } from './privacy-policy';
+
+const KEY = 'analytics-consent';
+
+/** Stands in for the PostHog package. The browser test uses the real one. */
+const posthog = {
+  __loaded: false,
+  init: vi.fn((_token: string, _config: Partial<PostHogConfig>) => {
+    posthog.__loaded = true;
+  }),
+  opt_in_capturing: vi.fn(),
+  opt_out_capturing: vi.fn(),
+  reset: vi.fn(),
+};
+/** Runs when lib/analytics.ts imports PostHog. */
+const onLoad = vi.fn();
+
+/** A new page load: the module reads its settings and keeps its state per load. */
+async function loadPage({ token = 'phc_test', host = 'https://posthog.invalid' } = {}) {
+  vi.resetModules();
+  // Here and not with vi.mock, which would run its function for the first page load only.
+  vi.doMock('posthog-js', () => {
+    onLoad();
+    return { default: posthog };
+  });
+  vi.stubEnv('NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN', token);
+  vi.stubEnv('NEXT_PUBLIC_POSTHOG_HOST', host);
+  return import('./analytics');
+}
+
+const store = (record: unknown) => localStorage.setItem(KEY, JSON.stringify(record));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  onLoad.mockReset();
+  posthog.__loaded = false;
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, 'globalPrivacyControl');
+});
+
+describe('analyticsState', () => {
+  it.each([
+    { token: '', host: 'https://posthog.invalid' },
+    { token: 'phc_test', host: '' },
+  ])('is unavailable while a setting is missing: %o', async (settings) => {
+    const analytics = await loadPage(settings);
+    store({ choice: 'on', policyVersion: POLICY_VERSION });
+
+    expect(analytics.analyticsConfigured).toBe(false);
+    expect(analytics.analyticsState()).toBe('unavailable');
+    await analytics.syncAnalytics();
+    expect(onLoad).not.toHaveBeenCalled();
+  });
+
+  // Each of these must ask again. To read one as "on" is tracking without consent.
+  it.each([
+    ['no choice', null],
+    ['a choice from before the last new tracker', '{"choice":"on","policyVersion":"2000-01-01"}'],
+    ['a choice without a policy version', '{"choice":"on"}'],
+    ['an unknown choice', `{"choice":"yes","policyVersion":"${POLICY_VERSION}"}`],
+    ['text that is not JSON', 'on'],
+    ['an empty JSON value', 'null'],
+  ])('is undecided for %s', async (_name, value) => {
+    const { analyticsState } = await loadPage();
+    if (value !== null) localStorage.setItem(KEY, value);
+    expect(analyticsState()).toBe('undecided');
+  });
+
+  it('accepts a choice made under the policy that last added a tracker', async () => {
+    const { analyticsState } = await loadPage();
+    store({ choice: 'on', policyVersion: CONSENT_VERSION });
+    expect(analyticsState()).toBe('on');
+  });
+
+  it('lets Global Privacy Control overrule an earlier Accept', async () => {
+    const { analyticsState } = await loadPage();
+    store({ choice: 'on', policyVersion: POLICY_VERSION });
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true, configurable: true });
+    expect(analyticsState()).toBe('gpc');
+  });
+});
+
+describe('chooseAnalytics', () => {
+  it('stores what was chosen, when, and under which policy', async () => {
+    const { chooseAnalytics } = await loadPage();
+    const before = Date.now();
+    chooseAnalytics('off');
+
+    const record = JSON.parse(localStorage.getItem(KEY) ?? '');
+    expect(record).toEqual({
+      choice: 'off',
+      date: expect.any(String),
+      policyVersion: POLICY_VERSION,
+    });
+    expect(Date.parse(record.date)).toBeGreaterThanOrEqual(before);
+  });
+
+  it('deletes the choice when the visitor is asked again', async () => {
+    const { analyticsState, chooseAnalytics } = await loadPage();
+    chooseAnalytics('on');
+    chooseAnalytics(undefined);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(analyticsState()).toBe('undecided');
+  });
+
+  // Without this, a visitor who blocks storage could press Reject and see the banner stay.
+  it('keeps the choice for this page when the browser blocks storage', async () => {
+    const { analyticsState, chooseAnalytics } = await loadPage();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    chooseAnalytics('off');
+    expect(analyticsState()).toBe('off');
+  });
+});
+
+describe('onAnalyticsChange', () => {
+  it('reports a change in this tab and in another tab, until it is stopped', async () => {
+    const { chooseAnalytics, onAnalyticsChange } = await loadPage();
+    const callback = vi.fn();
+    const stop = onAnalyticsChange(callback);
+
+    chooseAnalytics('off');
+    expect(callback).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
+    expect(callback).toHaveBeenCalledTimes(2);
+    // All storage was cleared.
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    expect(callback).toHaveBeenCalledTimes(3);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'something-else' }));
+    expect(callback).toHaveBeenCalledTimes(3);
+
+    stop();
+    chooseAnalytics('on');
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
+    expect(callback).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('syncAnalytics', () => {
+  it('does not load PostHog before the visitor accepts', async () => {
+    const { chooseAnalytics, syncAnalytics } = await loadPage();
+    await syncAnalytics();
+    chooseAnalytics('off');
+    await syncAnalytics();
+    expect(onLoad).not.toHaveBeenCalled();
+  });
+
+  it('starts PostHog once after Accept, opted out until our own opt-in', async () => {
+    const { chooseAnalytics, syncAnalytics } = await loadPage();
+    chooseAnalytics('on');
+    await syncAnalytics();
+    await syncAnalytics();
+
+    expect(posthog.init).toHaveBeenCalledTimes(1);
+    expect(posthog.init).toHaveBeenCalledWith(
+      'phc_test',
+      expect.objectContaining({
+        api_host: 'https://posthog.invalid',
+        opt_out_capturing_by_default: true,
+      }),
+    );
+    expect(posthog.opt_in_capturing).toHaveBeenCalled();
+    expect(posthog.reset).not.toHaveBeenCalled();
+  });
+
+  it('does not start PostHog when the visitor rejects while it loads', async () => {
+    const { chooseAnalytics, syncAnalytics } = await loadPage();
+    chooseAnalytics('on');
+    onLoad.mockImplementation(() => chooseAnalytics('off'));
+    await syncAnalytics();
+    expect(onLoad).toHaveBeenCalled();
+    expect(posthog.init).not.toHaveBeenCalled();
+  });
+
+  it('stops PostHog and deletes only its data when analytics is turned off', async () => {
+    const { chooseAnalytics, syncAnalytics } = await loadPage();
+    chooseAnalytics('on');
+    await syncAnalytics();
+    localStorage.setItem('ph_phc_test_posthog', 'x');
+    localStorage.setItem('__ph_opt_in_out_phc_test', 'x');
+    sessionStorage.setItem('ph_phc_test_window_id', 'x');
+    localStorage.setItem('graph_ph_', 'ours');
+    document.cookie = 'ph_phc_test_posthog=x; path=/';
+    document.cookie = 'theme=dark; path=/';
+
+    chooseAnalytics('off');
+    await syncAnalytics();
+
+    // PostHog checks this flag before each request, also before a retry.
+    expect(posthog.__loaded).toBe(false);
+    expect(posthog.opt_out_capturing).toHaveBeenCalled();
+    expect(Object.keys(localStorage).sort()).toEqual([KEY, 'graph_ph_']);
+    expect(Object.keys(sessionStorage)).toEqual([]);
+    expect(document.cookie).toBe('theme=dark');
+  });
+
+  it('takes a new identifier when analytics is turned on again', async () => {
+    const { chooseAnalytics, syncAnalytics } = await loadPage();
+    for (const choice of ['on', 'off', 'on'] as const) {
+      chooseAnalytics(choice);
+      await syncAnalytics();
+    }
+    expect(posthog.init).toHaveBeenCalledTimes(1);
+    expect(posthog.reset).toHaveBeenCalledExactlyOnceWith(true);
+    expect(posthog.__loaded).toBe(true);
+  });
+
+  it('does not fail when the browser blocks storage', async () => {
+    const { syncAnalytics } = await loadPage();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    await expect(syncAnalytics()).resolves.toBeUndefined();
+  });
+});
+
+describe('what may leave the browser', () => {
+  async function settings() {
+    const { chooseAnalytics, syncAnalytics } = await loadPage();
+    chooseAnalytics('on');
+    await syncAnalytics();
+    const config = posthog.init.mock.calls[0]?.[1];
+    if (!config) throw new Error('PostHog was not started');
+    return config;
+  }
+  const event = (name: string, properties: object) =>
+    ({ uuid: '1', event: name, properties }) as CaptureResult;
+
+  it('removes the parameters from every address in an event', async () => {
+    const { before_send } = await settings();
+    if (typeof before_send !== 'function') throw new Error('before_send is not set');
+
+    const sent = before_send(
+      event('$pageview', {
+        $current_url: 'https://example.com/search?email=a@example.com#name',
+        nested: { $referrer: 'https://example.com/#secret' },
+        count: 1,
+      }),
+    );
+    expect(sent?.properties).toEqual({
+      $current_url: 'https://example.com/search',
+      nested: { $referrer: 'https://example.com/' },
+      count: 1,
+    });
+  });
+
+  it('leaves replay data as it is, and masks the addresses of its requests', async () => {
+    const { before_send, session_recording } = await settings();
+    if (typeof before_send !== 'function') throw new Error('before_send is not set');
+
+    const snapshot = event('$snapshot', { $snapshot_data: 'https://example.com/?a=1' });
+    expect(before_send(snapshot)).toBe(snapshot);
+    expect(snapshot.properties).toEqual({ $snapshot_data: 'https://example.com/?a=1' });
+
+    const mask = session_recording?.maskCapturedNetworkRequestFn;
+    const request = { name: 'https://example.com/api?token=secret' };
+    expect(mask?.(request as Parameters<typeof mask>[0])).toMatchObject({
+      name: 'https://example.com/api',
+    });
+  });
+
+  it('drops every console log', async () => {
+    const { logs } = await settings();
+    if (typeof logs?.beforeSend !== 'function') throw new Error('logs.beforeSend is not set');
+    expect(logs.beforeSend({ body: 'secret' } as Parameters<typeof logs.beforeSend>[0])).toBeNull();
+  });
+});

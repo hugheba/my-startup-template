@@ -300,6 +300,8 @@ Two more details that look like bugs if you meet them cold. Each tile carries **
 | Web UI                        | <http://localhost:20011> (Adminer, also a sidecar)        |
 | Data                          | Named volume `pgdata`; wipe with `docker compose down -v` |
 
+**To run without PostgreSQL and Adminer**, for example because the project uses another database, set `COMPOSE_PROFILES=` (empty) in [`.devcontainer/.env`](.devcontainer/.env), and then [recreate the stack](#when-a-host-port-is-already-in-use). The same applies when you turn them on again: a change does not reach a stack that already exists. The two services are in the Compose profile `postgres`, which that line turns on by default. The `pgdata` volume stays, so the data is kept. To remove the two dashboard tiles also, delete `db:5432` and `adminer:8080` from `forwardPorts` and `portsAttributes`, delete the `Reference` group in `services.extra.yaml`, and run `pnpm dashboard:sync`. As with `PORT_BLOCK`, a `COMPOSE_PROFILES` in your shell wins over the file.
+
 **Postgres major 17 tracks Supabase**, which is this template's recommended hosted path — their self-hosted default moved 15 → 17 in June 2026. Matching majors means the same SQL, extensions and dump/restore behaviour in both places. Bump it **by hand**, together with whatever Supabase runs: a Postgres major upgrade is a data migration, not a version bump.
 
 **The database is named `postgres` on purpose.** A Supabase connection string ends in `/postgres`, so keeping the name locally means local and hosted differ only in host and password — same migrations, same dumps, same `DATABASE_URL` shape, no rename step. Do not rename it per environment; the environment is distinguished by the host, not by the database name.
@@ -537,11 +539,27 @@ create. Never document anything inside that file; it belongs here.
 
 **Its hooks hardcode the version-pinned binary**
 (`~/.local/share/mise/installs/github-zzet-gortex/<version>/gortex`) rather than the bare shim the other
-adapters use, so a routine `GORTEX_VERSION` bump in `.devcontainer/.env` points all eight
+adapters use, so a routine `GORTEX_VERSION` bump in `.devcontainer/.env` points all of its
 hooks at a directory that no longer exists. **A container rebuild repairs them; an in-place
 `mise install` does not** — re-run `gortex install --agents claude-code` if a bump landed without a
 rebuild. Do **not** run `gortex upgrade --run`, which `gortex doctor` suggests: it re-installs the binary
 through its own detected install method and fights the mise pin.
+
+**A `GORTEX_VERSION` bump can upgrade the index store, and that is one-way.** The store is in the
+`gortex-store` volume. The first start upgrades it in place and saves the old one beside it as
+`store.sqlite.v<schema>.backup`. Until that is done, `gortex daemon status` says `repo_loading` and
+agents are told to try again. To go back, rebuild with the old version. Notes and memories stay in both
+cases:
+
+- **0.63.0** drops the upgraded store without a message and builds the index again.
+- **A later version with an older store format**, such as 0.64.14, refuses the upgraded store, so its daemon
+  does not start. Delete the index in the container, then start again:
+
+```bash
+gortex daemon stop
+rm -f ~/.gortex/store/store.sqlite ~/.gortex/store/store.sqlite-wal ~/.gortex/store/store.sqlite-shm
+bash .devcontainer/scripts/devcontainer-phase.sh poststart
+```
 
 Anything the **editor** spawns runs from the extension host's cwd, not the workspace, so a mise shim
 finds no config and exits — which is why `github:zzet/gortex` is in the Dockerfile's `mise use -g` list

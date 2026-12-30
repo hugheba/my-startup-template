@@ -12,15 +12,19 @@ set -euo pipefail
 # hello-world:linux` prints the current one. It exits 0 only after it really ran.
 PROBE_IMAGE=hello-world@sha256:5e22040d441e5fb3aed38368acbe8486b575d7018df38dbdfbc7311fbb2ef3a9
 
-echo "check: db:5432"
-nc -zw5 db 5432
+if grep -qE '^COMPOSE_PROFILES=.*postgres' "$(dirname "$0")/../.env"; then
+  echo "check: db:5432"
+  nc -zw5 db 5432
 
-echo "check: adminer:8080"
-curl -fsS --retry 10 --retry-all-errors -o /dev/null http://adminer:8080/
+  echo "check: adminer:8080"
+  curl -fsS --retry 10 --retry-all-errors -o /dev/null http://adminer:8080/
+else
+  echo "skip: db and adminer, the postgres profile is off"
+fi
 
 # Not just `/`: Homepage answers there even when it could not read its config.
 echo "check: homepage:8081"
-curl -fsS --retry 10 --retry-all-errors http://homepage:8081/api/services | grep 'http://adminer:8080' >/dev/null
+curl -fsS --retry 10 --retry-all-errors http://homepage:8081/api/services | grep 'http://app:3000' >/dev/null
 
 echo "check: docker run"
 docker run --rm "$PROBE_IMAGE" >/dev/null

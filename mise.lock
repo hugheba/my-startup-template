@@ -45,41 +45,41 @@ url_api = "https://api.github.com/repos/cli/cli/releases/assets/464728560"
 provenance = "github-attestations"
 
 [[tools."github:zzet/gortex"]]
-version = "0.64.15"
+version = "0.64.16"
 backend = "github:zzet/gortex"
 
 [tools."github:zzet/gortex"."platforms.linux-arm64"]
-checksum = "sha256:28b1ca297a1249ba650e400da67c60ec61a69e8c09a330008dedafa36efa13e6"
-url = "https://github.com/zzet/gortex/releases/download/v0.64.15/gortex_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/zzet/gortex/releases/assets/953469379"
+checksum = "sha256:dbf043992e8c6ce585f3e2781da1b425e08d243700c586db2d3b3366fe9ab310"
+url = "https://github.com/zzet/gortex/releases/download/v0.64.16/gortex_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/zzet/gortex/releases/assets/970263213"
 
 [tools."github:zzet/gortex"."platforms.linux-arm64".provenance.slsa]
-url = "https://github.com/zzet/gortex/releases/download/v0.64.15/multiple.intoto.jsonl"
+url = "https://github.com/zzet/gortex/releases/download/v0.64.16/multiple.intoto.jsonl"
 
 [tools."github:zzet/gortex"."platforms.linux-x64"]
-checksum = "sha256:abab7496c329b02ab6927db2a8a129824c14f1948b50f0ddcf98ca12dd7ea181"
-url = "https://github.com/zzet/gortex/releases/download/v0.64.15/gortex_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/zzet/gortex/releases/assets/953469382"
+checksum = "sha256:077c757b5b045db6133bcd28504f6fd81e852afcb497fc84eebf7036a4af4153"
+url = "https://github.com/zzet/gortex/releases/download/v0.64.16/gortex_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/zzet/gortex/releases/assets/970263216"
 
 [tools."github:zzet/gortex"."platforms.linux-x64".provenance.slsa]
-url = "https://github.com/zzet/gortex/releases/download/v0.64.15/multiple.intoto.jsonl"
+url = "https://github.com/zzet/gortex/releases/download/v0.64.16/multiple.intoto.jsonl"
 
 [tools."github:zzet/gortex"."platforms.macos-arm64"]
-checksum = "sha256:9adc8621dc3a7eadbb4970865705fbb806968196df0229deaf03bc805bb80f2e"
-url = "https://github.com/zzet/gortex/releases/download/v0.64.15/gortex_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/zzet/gortex/releases/assets/953481541"
+checksum = "sha256:67035712a1f454d405eb13adc91186afb5f0e3408e9ed3551b1592945e36cc98"
+url = "https://github.com/zzet/gortex/releases/download/v0.64.16/gortex_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/zzet/gortex/releases/assets/970274792"
 provenance_verified = true
 
 [tools."github:zzet/gortex"."platforms.macos-arm64".provenance.slsa]
-url = "https://github.com/zzet/gortex/releases/download/v0.64.15/multiple.intoto.jsonl"
+url = "https://github.com/zzet/gortex/releases/download/v0.64.16/multiple.intoto.jsonl"
 
 [tools."github:zzet/gortex"."platforms.macos-x64"]
-checksum = "sha256:ccb262c70d9acb0fb114aa7fb515a916795509dffc9a5d06389638475b8fdd78"
-url = "https://github.com/zzet/gortex/releases/download/v0.64.15/gortex_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/zzet/gortex/releases/assets/953481543"
+checksum = "sha256:0925f846cca6b9d1de28b9af04cf027a335c25a3be10b3e37d363cd3758725aa"
+url = "https://github.com/zzet/gortex/releases/download/v0.64.16/gortex_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/zzet/gortex/releases/assets/970274793"
 
 [tools."github:zzet/gortex"."platforms.macos-x64".provenance.slsa]
-url = "https://github.com/zzet/gortex/releases/download/v0.64.15/multiple.intoto.jsonl"
+url = "https://github.com/zzet/gortex/releases/download/v0.64.16/multiple.intoto.jsonl"
 
 [[tools.gitleaks]]
 version = "8.30.1"

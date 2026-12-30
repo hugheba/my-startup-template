@@ -504,8 +504,8 @@ agents are told to try again. To go back, rebuild with the old version. Notes an
 cases:
 
 - **0.63.0** drops the upgraded store without a message and builds the index again.
-- **A later version**, such as 0.64.14, refuses the upgraded store, so its daemon does not start. Delete the
-  index in the container, then start again:
+- **A later version with an older store format**, such as 0.64.14, refuses the upgraded store, so its daemon
+  does not start. Delete the index in the container, then start again:
 
 ```bash
 gortex daemon stop

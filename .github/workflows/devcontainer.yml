@@ -226,6 +226,26 @@ jobs:
             curl -fsS -o /dev/null "http://127.0.0.1:${block}11/"
           fi
           curl -fsS "http://127.0.0.1:${block}12/api/services" | grep "http://localhost:${block}00" >/dev/null
+          if ! grep -qE '^COMPOSE_PROFILES=.*mailpit' .devcontainer/.env && nc -zw5 127.0.0.1 "${block}13"; then
+            echo "::error::The mailpit profile is off, but port ${block}13 answers"
+            exit 1
+          fi
+
+      # The same stack again, with the optional service on. `app` is stopped, not
+      # removed: then the CLI starts it again without a second image build, which
+      # costs more than 5 minutes.
+      - name: Check the stack with Mailpit on
+        if: steps.scope.outputs.affected == 'true' && github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          sed -i -E '/^COMPOSE_PROFILES=.*mailpit/!s/^COMPOSE_PROFILES=(.*)$/COMPOSE_PROFILES=\1,mailpit/' .devcontainer/.env
+          docker stop "$(docker ps -q --filter "label=devcontainer.local_folder=$PWD")"
+          devcontainer up --workspace-folder .
+          devcontainer exec --workspace-folder . bash .devcontainer/scripts/stack-check.sh
+
+          # The web page is on the host, and holds the message that stack-check sent.
+          block="$(sed -n 's/^PORT_BLOCK=//p' .devcontainer/.env)"
+          curl -fsS "http://127.0.0.1:${block}13/api/v1/messages" | grep '"Subject":"stack-check-' >/dev/null
 
       - name: Summarize
         run: |

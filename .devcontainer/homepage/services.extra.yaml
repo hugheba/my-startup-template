@@ -9,3 +9,5 @@
         description: postgresql://postgres:postgres@db:5432/postgres
     - Adminer login:
         description: server `db` · user `postgres` · password `postgres`
+    - Mailpit SMTP:
+        description: '`mailpit:1025` · no user, password or TLS · off unless COMPOSE_PROFILES has `mailpit`'

@@ -22,6 +22,17 @@ else
   echo "skip: db and adminer, the postgres profile is off"
 fi
 
+if grep -qE '^COMPOSE_PROFILES=.*mailpit' "$(dirname "$0")/../.env"; then
+  # A new subject each time, so an old message cannot pass the check.
+  subject="stack-check-$(date +%s)-$$"
+  echo "check: mailpit:1025 delivers to mailpit:8025"
+  printf 'From: app@example.test\r\nTo: inbox@example.test\r\nSubject: %s\r\n\r\nTest\r\n' "$subject" |
+    curl -fsS --max-time 20 --url smtp://mailpit:1025 --mail-from app@example.test --mail-rcpt inbox@example.test --upload-file -
+  curl -fsS "http://mailpit:8025/api/v1/messages?limit=10" | grep "\"Subject\":\"$subject\"" >/dev/null
+else
+  echo "skip: mailpit, the mailpit profile is off"
+fi
+
 # Not just `/`: Homepage answers there even when it could not read its config.
 echo "check: homepage:8081"
 curl -fsS --retry 10 --retry-all-errors http://homepage:8081/api/services | grep 'http://app:3000' >/dev/null

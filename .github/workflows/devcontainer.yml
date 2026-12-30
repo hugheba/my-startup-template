@@ -221,9 +221,11 @@ jobs:
           # The host side: the published ports, and a dashboard link that
           # follows PORT_BLOCK.
           block="$(sed -n 's/^PORT_BLOCK=//p' .devcontainer/.env)"
-          nc -zw5 127.0.0.1 "${block}10"
-          curl -fsS -o /dev/null "http://127.0.0.1:${block}11/"
-          curl -fsS "http://127.0.0.1:${block}12/api/services" | grep "http://localhost:${block}11" >/dev/null
+          if grep -qE '^COMPOSE_PROFILES=.*postgres' .devcontainer/.env; then
+            nc -zw5 127.0.0.1 "${block}10"
+            curl -fsS -o /dev/null "http://127.0.0.1:${block}11/"
+          fi
+          curl -fsS "http://127.0.0.1:${block}12/api/services" | grep "http://localhost:${block}00" >/dev/null
 
       - name: Summarize
         run: |

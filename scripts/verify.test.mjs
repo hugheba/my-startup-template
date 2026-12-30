@@ -86,6 +86,7 @@ describe('the command and the hook', () => {
        if (readFileSync('code.txt', 'utf8').includes('bad')) throw new Error('code.txt is bad');`,
     );
     write('.gitignore', 'node_modules\nruns.log\n');
+    write('.nvmrc', process.versions.node);
     write('pnpm-lock.yaml', 'lock');
     write('node_modules/.pnpm/lock.yaml', 'lock');
     write('runs.log', '');
@@ -149,6 +150,17 @@ describe('the command and the hook', () => {
     rmSync(join(project, 'node_modules'), { recursive: true });
     assert.match(hook('Stop').reason, /are not installed\. Run: pnpm install/);
     assert.equal(runs(), 0);
+  });
+
+  it('says one time that the Node version is wrong', () => {
+    write('.nvmrc', '1.2.3');
+    assert.match(hook('Stop').reason, /^verify: This is Node .* needs 1\.2\.3\./);
+    assert.equal(runs(), 0);
+  });
+
+  it('tells the agent about a CI step that it cannot run', () => {
+    write('.github/workflows/ci.yml', '      - run: pnpm a && pnpm b\n');
+    assert.match(hook('Stop').reason, /ci\.yml/);
   });
 
   it('waits while a subagent works', () => {

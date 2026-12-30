@@ -5,7 +5,7 @@
 **`pnpm verify` runs the fast checks of CI**, up to four at the same time. It prints one line after a pass, and the full output of each check that fails. It takes approximately 10 seconds, and 30 seconds after a change in `apps/web`.
 
 - **The list of checks is [`ci.yml`](../.github/workflows/ci.yml).** The command reads each `run` line there, so the two cannot become different. Write a new fast check there as one `pnpm` or `node` command. A step that it cannot run gives an error, and `pnpm test:scripts` finds that in CI.
-- **It installs nothing.** If the dependencies are missing or old, it says so.
+- **It installs nothing.** If the dependencies are missing or old, or if the Node version is wrong, it says so.
 
 These checks run only in CI:
 
@@ -18,6 +18,8 @@ These checks run only in CI:
 | `Build devcontainer image`   | Slow: builds an image                                                                  |
 | ZAP, CodeQL and `pnpm audit` | Slow, or they need the network. They give advice and do not block                      |
 
+**If Vitest says "Timeout waiting for worker"**, the computer is too busy, or an antivirus reads each file. No test failed. Run the command again later, or in the dev container.
+
 ### The hook in Claude Code
 
 [`.claude/settings.json`](../.claude/settings.json) runs the same checks each time the agent stops ([`verify-hook.mjs`](../scripts/verify-hook.mjs)):
@@ -25,6 +27,7 @@ These checks run only in CI:
 - **Nothing changed:** it does not run. It compares the files with the start of the session and with the last pass, so a commit alone does not start it.
 - **A check fails:** the agent gets the output and continues. This happens one time. If the checks fail again at the next stop, the agent stops, and you see the failures.
 - **The dependencies are missing or old:** the agent gets the install command.
+- **Claude Code runs with a different Node version:** the agent gets the correct version. After it runs `pnpm verify` with that version, the hook has nothing more to do.
 - **A subagent still works:** it waits for the next stop.
 
 Other tools have no hook, so [`AGENTS.md`](../AGENTS.md#before-you-finish) tells the agent to run the command. CI stays the final check for all of them. To turn the hook off for yourself, set `"disableAllHooks": true` in `.claude/settings.local.json`. This turns off your other hooks too.

@@ -95,12 +95,18 @@ export function writeNote(name, text) {
   writeFileSync(noteFile(name), text);
 }
 
-/** Why the checks cannot start, or undefined. */
-function missingDependencies() {
+/** Why the checks cannot start, and what to do, or undefined. */
+function notReady() {
+  // A hook starts with the Node of Claude Code, which can be a different one than in the terminal.
+  const pinned = readFileSync(join(root, '.nvmrc'), 'utf8').trim();
+  if (process.versions.node.split('.')[0] !== pinned.split('.')[0]) {
+    return `This is Node ${process.versions.node}, and the project needs ${pinned}. Put that version first in PATH (docs/toolchain.md), then run: pnpm verify`;
+  }
+  const install = 'Run: pnpm install --frozen-lockfile';
   const installed = join(root, 'node_modules/.pnpm/lock.yaml');
-  if (!existsSync(installed)) return 'Dependencies are not installed.';
+  if (!existsSync(installed)) return `Dependencies are not installed. ${install}`;
   if (readFileSync(installed, 'utf8') !== readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8')) {
-    return 'The installed dependencies do not match pnpm-lock.yaml.';
+    return `The installed dependencies do not match pnpm-lock.yaml. ${install}`;
   }
 }
 
@@ -132,13 +138,16 @@ function run(command) {
 /** Runs every check. The text is one line after a pass, and the full failures if not. */
 export async function verify() {
   const start = Date.now();
-  const missing = missingDependencies();
-  if (missing) {
-    return { ok: false, text: `verify: ${missing} Run: pnpm install --frozen-lockfile` };
-  }
+  const problem = notReady();
+  if (problem) return { ok: false, text: `verify: ${problem}` };
 
   const before = filesHash();
-  const checks = readChecks(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8'));
+  let checks;
+  try {
+    checks = readChecks(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8'));
+  } catch (error) {
+    return { ok: false, text: `verify: ${error.message}` };
+  }
   const waiting = [...checks];
   const results = [];
   // Several checks start their own workers, so use only a part of the processors.

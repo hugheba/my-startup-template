@@ -24,7 +24,7 @@ Use `pnpm`, never `npm` or `yarn`. All commands: [docs/commands.md](docs/command
 
 1. Run `pnpm verify` and correct what fails. In Claude Code a hook does this when you stop.
 2. Run `pnpm test:e2e` if you changed a page, analytics or the privacy page. `pnpm verify` does not run it.
-3. Run `pnpm verify:generators` if you changed `turbo/generators/`.
+3. Run `pnpm verify:generators` if you changed `turbo/generators/`. For other changes it is not necessary: it is slow, and CI runs it.
 
 CI runs all checks again, and it decides.
 
@@ -67,7 +67,7 @@ CI runs all checks again, and it decides.
 ### Git and releases
 
 - Commits use the conventional format, for example `feat(web): add order history`.
-- `main` is not deployed. Only a person starts `Promote` for stage or production.
+- A merge to `main` updates the `dev` deployment after CI passes. Only a person starts `Promote` for stage or production.
 - **Do not rename a CI job.** Branch protection waits for the old name, and every pull request stops.
 - A new fast check goes in `.github/workflows/ci.yml` as one command. `pnpm verify` then runs it too.
 

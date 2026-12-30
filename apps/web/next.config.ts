@@ -38,7 +38,13 @@ const nextConfig: NextConfig = {
   // `next dev` otherwise writes apps/web/AGENTS.md. The root AGENTS.md is the
   // single source of truth (ADR-0015).
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  experimental: {
+    agentUpgrade: false,
+    // Vercel restores .next/cache into the next build of the same branch. Each build that then
+    // compiled again failed after 10 seconds, also when only a test file had changed. A build with
+    // no restored cache passed. The cache only saves seconds here.
+    ...(isVercel ? { turbopackFileSystemCacheForBuild: false } : {}),
+  },
   // Opt out of Vercel's immutable static file upload on Vercel only.
   //
   // Vercel's deploy step cannot patch preview comments onto immutable

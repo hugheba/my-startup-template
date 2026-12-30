@@ -27,6 +27,13 @@ it('builds a standalone server for Amplify, and not for Vercel', async () => {
   expect(vercel).not.toHaveProperty('outputFileTracingRoot');
 });
 
+// Vercel restores this cache into the next build of the branch, and that build then fails.
+it('uses no Turbopack build cache on Vercel only', async () => {
+  const cache = 'experimental.turbopackFileSystemCacheForBuild';
+  expect(await load('1')).toHaveProperty(cache, false);
+  expect(await load('')).not.toHaveProperty(cache);
+});
+
 // Without this call, a production build would publish an unfinished privacy policy.
 it('checks the privacy policy with the variables of the build', async () => {
   await load('');

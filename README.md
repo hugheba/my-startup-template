@@ -106,7 +106,8 @@ Once your product takes shape:
 
 1. 📝 **Replace this README** with your project's actual README (description, usage, screenshots, etc.). Keep [`AGENTS.md`](./AGENTS.md) — that's the operational reference for both you and your AI agents.
 2. 🧹 **Drop the rename script** if you don't need it anymore: `rm scripts/rename-template.mjs scripts/rename-template.test.mjs`, remove the `rename:project` and `test:scripts` entries from `package.json` scripts, and remove the `Rename script tests` step from `.github/workflows/ci.yml`.
-3. ⚖️ **Customize the LICENSE** — currently MIT with `Bryan Hughes` as copyright holder; change to your own.
+3. 🔏 **Finish the privacy policy** — `/privacy` is a draft with `[[placeholders]]`, and a production build stops until you fill them in. See [AGENTS.md](AGENTS.md#privacy).
+4. ⚖️ **Customize the LICENSE** — currently MIT with `Bryan Hughes` as copyright holder; change to your own.
 
 ---
 
@@ -121,7 +122,7 @@ Once your product takes shape:
 | 🔷 Language        | TypeScript 5.6+ strict                                                                                       |
 | ✨ Linting/format  | ESLint 9 flat config + Prettier 3                                                                            |
 | 🪝 Git hooks       | lefthook + commitlint (conventional commits)                                                                 |
-| 🔬 Testing         | Vitest (`apps/web`)                                                                                          |
+| 🔬 Testing         | Vitest and Playwright, with coverage limits                                                                  |
 | 🐍 Python          | 3.14 + UV (in `scripts/`)                                                                                    |
 | 🧪 CI              | Lint, typecheck, build, test, format, OWASP ZAP, Snyk, CodeQL                                                |
 | 🚀 Deploy          | Vercel + AWS Amplify — configs committed, one-time console setup per project                                 |

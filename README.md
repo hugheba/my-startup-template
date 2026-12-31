@@ -105,7 +105,7 @@ Open the AI chat panel in your IDE (Claude Code in the bottom panel, or GitHub C
 Once your product takes shape:
 
 1. 📝 **Replace this README** with your project's actual README (description, usage, screenshots, etc.). Keep [`AGENTS.md`](./AGENTS.md) — that's the operational reference for both you and your AI agents.
-2. 🧹 **Drop the rename script** if you don't need it anymore: `rm scripts/rename-template.mjs scripts/rename-template.test.mjs`, remove the `rename:project` and `test:scripts` entries from `package.json` scripts, and remove the `Rename script tests` step from `.github/workflows/ci.yml`.
+2. 🧹 **Drop the rename script** if you don't need it anymore: `rm scripts/rename-template.mjs scripts/rename-template.test.mjs`, and remove the `rename:project` entry from `package.json` scripts. Keep `test:scripts`: it also tests `pnpm verify`.
 3. 🔏 **Finish the privacy policy** — `/privacy` is a draft with `[[placeholders]]`, and a production build stops until you fill them in. See [Privacy](docs/privacy.md).
 4. ⚖️ **Customize the LICENSE** — currently MIT with `Bryan Hughes` as copyright holder; change to your own.
 

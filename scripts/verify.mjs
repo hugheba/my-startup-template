@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -32,13 +33,32 @@ export const NOT_HERE = {
 
 /** The commands of a workflow file, without the ones in `notHere`. */
 export function readChecks(workflow, notHere = NOT_HERE) {
-  const found = [];
-  let name = '';
+  const steps = [];
   for (const line of workflow.split('\n')) {
-    if (/^\s*- /.test(line)) name = '';
-    name = /^\s*(?:- )?name: (.+)$/.exec(line)?.[1] ?? name;
-    const run = /^\s*(?:- )?run: (.+)$/.exec(line)?.[1];
-    if (run) found.push(/^[|>]/.test(run) ? name : run);
+    // This is not a YAML parser, so other forms of a step must not disappear without an error.
+    if (/^\s*(- )?(\{.*\brun["']?:|["']run["']:|defaults:)/.test(line)) {
+      throw new Error(
+        `ci.yml: "verify" cannot read the line "${line.trim()}". Write each step as "- name:" and "run:" on two lines, without "defaults".`,
+      );
+    }
+    const [, indent, dash, key, value] = /^(\s*)(- )?([\w-]+):\s*(.*)$/.exec(line) ?? [];
+    if (dash) steps.push({ column: indent.length + 2 });
+    const step = steps.at(-1);
+    // Only the keys of the step itself, not the ones inside `with:` or of the next job.
+    if (step && key && indent.length + (dash?.length ?? 0) === step.column) step[key] = value;
+  }
+  const found = [];
+  for (const step of steps.filter(({ run }) => run)) {
+    const command = /^[|>]/.test(step.run) ? (step.name ?? '') : step.run;
+    found.push(command);
+    const setting = ['working-directory', 'env', 'shell', 'if'].find((key) => key in step);
+    if (setting && !Object.hasOwn(notHere, command)) {
+      throw new Error(
+        `ci.yml: the step "${command}" has "${setting}", and "verify" does not use it. Put the ` +
+          'command and the setting in a script in package.json, or add the step to NOT_HERE in ' +
+          'scripts/verify.mjs with the reason.',
+      );
+    }
   }
   for (const entry of Object.keys(notHere)) {
     if (!found.includes(entry)) {
@@ -96,7 +116,7 @@ export function writeNote(name, text) {
 }
 
 /** Why the checks cannot start, and what to do, or undefined. */
-function notReady() {
+export function notReady() {
   // A hook starts with the Node of Claude Code, which can be a different one than in the terminal.
   const pinned = readFileSync(join(root, '.nvmrc'), 'utf8').trim();
   if (process.versions.node.split('.')[0] !== pinned.split('.')[0]) {
@@ -110,7 +130,7 @@ function notReady() {
   }
 }
 
-function run(command) {
+function run(command, timeout) {
   return new Promise((done) => {
     const [program, ...args] = command.split(' ');
     const child = spawn(program, args, {
@@ -126,17 +146,36 @@ function run(command) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';
+    const timer = setTimeout(() => {
+      child.kill();
+      // A process that the check started can keep these open, and then `close` does not come.
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.unref();
+      const seconds = Math.round(timeout / 1000);
+      done({ command, ok: false, output: `${output}\nverify: stopped after ${seconds} s.` });
+    }, timeout);
     child.stdout.on('data', (data) => (output += data));
     child.stderr.on('data', (data) => (output += data));
     child.on('error', (error) => done({ command, ok: false, output: String(error) }));
-    child.on('close', (code) =>
-      done({ command, ok: code === 0, output: stripVTControlCharacters(output).trim() }),
-    );
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      done({ command, ok: code === 0, output: stripVTControlCharacters(output).trim() });
+    });
   });
 }
 
-/** Runs every check. The text is one line after a pass, and the full failures if not. */
-export async function verify() {
+/** The start and the end of a long text. The cause of a failure is mostly at the end. */
+function shorten(text, length) {
+  if (text.length <= length) return text;
+  const start = Math.floor(length / 3);
+  return `${text.slice(0, start)}\n… The text is cut. Run \`pnpm verify\` to see all of it. …\n${text.slice(start - length)}`;
+}
+
+/** Runs every check. The text is one line after a pass, and the failures if not. `maxOutput` is the
+ * number of characters for the output of all failures together. `timeout` is for each check, and it is
+ * shorter than the 10 minutes after which Claude Code stops a hook without a message. */
+export async function verify({ maxOutput = Infinity, timeout = 4 * 60_000 } = {}) {
   const start = Date.now();
   const problem = notReady();
   if (problem) return { ok: false, text: `verify: ${problem}` };
@@ -154,7 +193,8 @@ export async function verify() {
   const lanes = Math.min(4, Math.ceil(availableParallelism() / 2));
   await Promise.all(
     Array.from({ length: lanes }, async () => {
-      for (let next = waiting.shift(); next; next = waiting.shift()) results.push(await run(next));
+      for (let next = waiting.shift(); next; next = waiting.shift())
+        results.push(await run(next, timeout));
     }),
   );
 
@@ -164,8 +204,11 @@ export async function verify() {
     return {
       ok: false,
       text: [
-        `verify: ${failed.length} of ${checks.length} checks failed (${seconds} s)`,
-        ...failed.map(({ command, output }) => `\nFAIL  ${command}\n${output}`),
+        `verify: ${failed.length} of ${checks.length} checks failed (${seconds} s): ${failed.map(({ command }) => command).join(', ')}`,
+        ...failed.map(
+          ({ command, output }) =>
+            `\nFAIL  ${command}\n${shorten(output, maxOutput / failed.length)}`,
+        ),
       ].join('\n'),
     };
   }
@@ -173,7 +216,8 @@ export async function verify() {
   return { ok: true, text: `verify: ${checks.length} checks passed (${seconds} s)` };
 }
 
-if (import.meta.main) {
+// `import.meta.main` does not exist before Node 24.2, and then nothing here would run.
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename) {
   const { ok, text } = await verify();
   console.log(text);
   process.exitCode = ok ? 0 : 1;

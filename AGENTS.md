@@ -33,7 +33,7 @@ CI runs all checks again, and it decides.
 ### Code
 
 - **Make new code with a generator**, then change it. `features/example/` shows the pattern.
-- `app/` has only the files that Next.js names. The code of one feature is in `features/<name>/`, basic components are in `components/ui/`, and parts of the whole site are in `components/`. Other shared code is in `lib/`.
+- `app/` has only the files that Next.js names, and their tests. The code of one feature is in `features/<name>/`, basic components are in `components/ui/`, and parts of the whole site are in `components/`. Other shared code is in `lib/`.
 - **Two features need the same code?** Move it to `lib/` or `components/`, or use both features in one page.
 - **Code moves to `packages/` only when a second app needs it.**
 - **Anyone can call a server action.** Check the input and the permissions in it.

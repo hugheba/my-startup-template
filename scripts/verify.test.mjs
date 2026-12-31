@@ -36,6 +36,35 @@ describe('the list of checks', () => {
     assert.throws(() => readChecks(`${ci}\n      - run: pnpm a && pnpm b\n`), /cannot run/);
   });
 
+  it('rejects a step with a setting that it does not use', () => {
+    const settings = [
+      'working-directory: apps/web',
+      'env:\n          A: 1',
+      'if: false',
+      'shell: sh',
+    ];
+    for (const setting of settings) {
+      const [step, key] = [`run: pnpm lint`, setting];
+      for (const text of [`- ${step}\n        ${key}`, `- ${key}\n        ${step}`]) {
+        assert.throws(() => readChecks(`${ci}\n      ${text}\n`), /"pnpm lint" has/, text);
+      }
+    }
+    // The settings of a job are not settings of the step above it.
+    readChecks(`${ci}\n      - run: pnpm lint\n  next:\n    if: true\n`);
+  });
+
+  it('rejects a form of YAML that it cannot read', () => {
+    for (const text of [
+      '      - { run: pnpm lint }',
+      '      - { name: Lint, run: pnpm lint }',
+      '      - "run": pnpm lint',
+      '    defaults:\n      run:\n        working-directory: apps/web',
+    ]) {
+      assert.throws(() => readChecks(`${ci}\n${text}\n`), /ci\.yml: "verify" cannot read/, text);
+    }
+    readChecks(`${ci}\n      # - { run: pnpm lint }\n`);
+  });
+
   it('rejects an old name in NOT_HERE', () => {
     assert.throws(() => readChecks(ci, { ...NOT_HERE, 'pnpm gone': '' }), /no step "pnpm gone"/);
   });
@@ -51,6 +80,7 @@ describe('the command and the hook', () => {
       cwd: project,
       encoding: 'utf8',
       input: JSON.stringify(input),
+      timeout: 20_000,
     });
     assert.equal(stderr, '');
     return { status, stdout };
@@ -109,6 +139,46 @@ describe('the command and the hook', () => {
     assert.match(bad.stdout, /1 of 1 checks failed[^]*FAIL {2}node check\.mjs[^]*code\.txt is bad/);
   });
 
+  it('stops a check that hangs, and still shows the other failure', () => {
+    const steps = [...Object.keys(NOT_HERE), 'node hang.mjs', 'node check.mjs'];
+    write('.github/workflows/ci.yml', steps.map((step) => `      - run: ${step}\n`).join(''));
+    write('hang.mjs', `console.log('started'); setInterval(() => {}, 1000);`);
+    write('code.txt', 'bad');
+    write(
+      'scripts/short.mjs',
+      `import { verify } from './verify.mjs';
+       console.log((await verify({ timeout: 1500 })).text);`,
+    );
+    const { stdout } = node('short.mjs');
+    assert.match(stdout, /2 of 2 checks failed/);
+    assert.match(stdout, /started[^]*stopped after 2 s/);
+    assert.match(stdout, /code\.txt is bad/);
+  });
+
+  it('names each failed check first, and keeps the end of a long output', () => {
+    const steps = [...Object.keys(NOT_HERE), 'node long.mjs a', 'node long.mjs b'];
+    write('.github/workflows/ci.yml', steps.map((step) => `      - run: ${step}\n`).join(''));
+    write(
+      'long.mjs',
+      `console.log('first ' + 'x'.repeat(20_000) + ' last ' + process.argv[2]); process.exitCode = 1;`,
+    );
+    const { reason } = hook('Stop');
+    assert.ok(reason.length < 10_000, String(reason.length));
+    assert.match(
+      reason.split('\n')[0],
+      /2 of 2 checks failed.*node long\.mjs [ab], node long\.mjs [ab]$/,
+    );
+    for (const text of ['last a', 'last b', 'first ', 'pnpm verify'])
+      assert.ok(reason.includes(text), text);
+    assert.ok(node('verify.mjs').stdout.length > 40_000);
+  });
+
+  it('starts the checks on each version of Node 24', () => {
+    // Before 24.2 `import.meta.main` does not exist, and the command ended without a check.
+    const text = readFileSync(join(import.meta.dirname, 'verify.mjs'), 'utf8');
+    assert.doesNotMatch(text, /if \(import\.meta\.main/);
+  });
+
   it('does not run when nothing changed', () => {
     assert.equal(hook('Stop'), undefined);
     assert.equal(runs(), 0);
@@ -143,6 +213,27 @@ describe('the command and the hook', () => {
     assert.equal(runs(), 3);
   });
 
+  it('does not run again for a failure that a person saw, until a file changes', () => {
+    write('code.txt', 'bad');
+    hook('Stop');
+    hook('Stop', { stop_hook_active: true });
+    assert.equal(hook('Stop'), undefined);
+    assert.equal(runs(), 2);
+
+    write('code.txt', 'bad in a different way');
+    assert.equal(hook('Stop').decision, 'block');
+  });
+
+  it('runs the checks when the dependencies are there again', () => {
+    write('code.txt', 'bad');
+    write('node_modules/.pnpm/lock.yaml', 'old');
+    hook('Stop');
+    assert.match(hook('Stop', { stop_hook_active: true }).systemMessage, /do not match/);
+    assert.equal(hook('Stop'), undefined);
+    write('node_modules/.pnpm/lock.yaml', 'lock');
+    assert.match(hook('Stop').reason, /code\.txt is bad/);
+  });
+
   it('says what to do when the dependencies are missing or old', () => {
     write('code.txt', 'changed');
     write('node_modules/.pnpm/lock.yaml', 'old');
@@ -152,15 +243,16 @@ describe('the command and the hook', () => {
     assert.equal(runs(), 0);
   });
 
-  it('says one time that the Node version is wrong', () => {
+  it('says that the Node version is wrong', () => {
     write('.nvmrc', '1.2.3');
     assert.match(hook('Stop').reason, /^verify: This is Node .* needs 1\.2\.3\./);
     assert.equal(runs(), 0);
   });
 
   it('tells the agent about a CI step that it cannot run', () => {
-    write('.github/workflows/ci.yml', '      - run: pnpm a && pnpm b\n');
-    assert.match(hook('Stop').reason, /ci\.yml/);
+    const steps = [...Object.keys(NOT_HERE), 'pnpm a && pnpm b'];
+    write('.github/workflows/ci.yml', steps.map((step) => `      - run: ${step}\n`).join(''));
+    assert.match(hook('Stop').reason, /cannot run the step "pnpm a && pnpm b"/);
   });
 
   it('waits while a subagent works', () => {

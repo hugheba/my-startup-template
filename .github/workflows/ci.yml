@@ -22,7 +22,7 @@ permissions:
 
 # `pnpm verify` reads this file: it runs each `run` command below on a developer's
 # computer too, except the ones in NOT_HERE in scripts/verify.mjs. So put a new fast
-# check here as one `pnpm` or `node` command on one line.
+# check here as one `pnpm` or `node` command on one line, without `env`, `if` or other settings.
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -139,7 +139,7 @@ jobs:
       - name: Dashboard in sync with forwarded ports
         run: pnpm verify:dashboard
 
-      - name: Rename script tests
+      - name: Script tests
         run: pnpm test:scripts
 
       # The Vitest and Playwright tests are not here: each kind has its own job

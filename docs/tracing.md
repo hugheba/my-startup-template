@@ -29,8 +29,9 @@ The dashboard always shows the Jaeger tile. While the profile is off, its status
 | `GET /u/[id]` (the request), `GET` (with the proxy) | method, route, status, **full path and query**             | method, route pattern, status |
 | `middleware GET` (the proxy)                        | method, **real path** without the query                    | method                        |
 | `fetch GET https://…`                               | method, host, port, **full address with the query**        | method, host, port            |
-| `render route (app)`, `executing api route (app)`   | route, and for an error its type, **message and stack**    | route, type of the error      |
-| `generateMetadata`, `resolve page components`       | route or page pattern                                      | the same                      |
+| `render route (app)`, `executing api route (app)`   | route, and for an error its type, **message and stack**    | route in the name, error type |
+| `generateMetadata`, `resolve page components`       | route or page pattern                                      | the page pattern, if any      |
+| `rendering page` (only with `NEXT_OTEL_VERBOSE=1`)  | **real path** in `next.route`                              | only the name of the span     |
 | `resolve segment modules`                           | name of the segment                                        | only the name of the span     |
 | `build component tree`, `start response`, `load …`  | nothing about the visitor                                  | the same                      |
 | each span                                           | **`tracestate` text from the visitor's request**, trace ID | trace ID only                 |
@@ -55,7 +56,7 @@ The allowlist drops the text of the query. Keep it like that, because a query ca
 Without `TRACING_COLLECTOR_URL`, production sends nothing, also when the host sets the standard `OTEL_` variables. To turn it on, set the variable to the address of a collector without `/v1/traces`, and read these points first:
 
 - **A collector at another company is a new service.** Describe it in the privacy policy, as for each new service.
-- **For a collector that needs a key,** set `TRACING_COLLECTOR_HEADERS`, for example `Authorization=Bearer%20<key>`, and use an `https` address. It is a secret. On Amplify it is in the build output, as each variable there. The standard `OTEL_EXPORTER_OTLP_HEADERS` is not read, because a host can put the key of its own collector in it.
+- **For a collector that needs a key,** set `TRACING_COLLECTOR_HEADERS`, for example `Authorization=Bearer%20<key>`, with an `https` address: with `http`, or when a part is not valid, tracing stays off and the server log says why. It is a secret, so use a key that can only send traces. On Amplify, each person who can read the build output can read it, and AWS advises against secrets there. The standard `OTEL_EXPORTER_OTLP_HEADERS` is not read, because a host can put the key of its own collector in it.
 - **Every request is recorded.** For a busy site, use another sampler in `lib/tracing.ts`.
 - **When the server stops, the last traces are lost,** because spans go out every 5 seconds. A serverless host can also sleep after each response.
-- **When the collector does not answer,** the app continues to work and the traces are lost without a message. Each attempt ends after 10 seconds, and at most 2048 spans wait in memory.
+- **When the collector does not answer,** the app continues to work and the traces are lost without a message. Each attempt ends after 10 seconds, and at most 4096 spans are in memory: 2048 in the queue and 4 requests of 512.

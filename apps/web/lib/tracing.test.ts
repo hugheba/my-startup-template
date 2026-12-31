@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { safeSpan, startTracing } from './tracing';
 
-vi.mock('node:http', () => ({ request: vi.fn() }));
+vi.mock('node:http', async (load) => ({ ...(await load<object>()), request: vi.fn() }));
 vi.mock('node:https', () => ({ request: vi.fn() }));
 
 /** One span with the shape that Next.js records, and a visitor's trace state as its parent. */
@@ -127,7 +127,8 @@ describe('safeSpan', () => {
   it.each([
     ['TypeError', 'TypeError'],
     ['ECONNREFUSED', 'ECONNREFUSED'],
-    ['ERR_INVALID_URL', 'ERR_INVALID_URL'],
+    ['ERR_HTTP2_STREAM_ERROR', 'ERR_HTTP2_STREAM_ERROR'],
+    ['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_CONNECT_TIMEOUT'],
     ['404', '404'],
     ['user SECRET@example.test', 'Error'],
   ])('sends the error name or code %j as %j', (raw, sent) => {
@@ -138,6 +139,13 @@ describe('safeSpan', () => {
       expect(span.attributes).toEqual({ 'error.type': sent });
       expect(span.events.at(-1)?.attributes).toEqual({ 'exception.type': sent });
     }
+  });
+
+  // Next.js puts the real path in `next.route` when NEXT_OTEL_VERBOSE is set.
+  it('drops next.route, and a list in place of one value', () => {
+    const raw = record('rendering page', { 'next.route': '/u/SECRET' });
+    raw.attributes['http.route'] = ['/u/SECRET?token=SECRET'];
+    expect(safeSpan(raw).attributes).toEqual({});
   });
 
   it('drops what a library adds to a route or to its own description', () => {
@@ -161,21 +169,23 @@ describe('safeSpan', () => {
 
 describe('startTracing', () => {
   it.each([
-    ['http://collector.example.test:4318/', httpRequest, 200],
-    ['https://collector.example.test/', httpsRequest, 200],
-    ['https://collector.example.test/', httpsRequest, 503],
-  ])('sends each span through safeSpan to %s', async (address, request, statusCode) => {
+    ['http://collector.example.test:4318/', httpRequest, 200, undefined],
+    ['https://collector.example.test/', httpsRequest, 200, 'authorization=Bearer%20a;b%2Cc, x-b=2'],
+    ['https://collector.example.test/', httpsRequest, 503, undefined],
+  ])('sends each span through safeSpan to %s', async (address, request, statusCode, headers) => {
     let body = '';
     vi.mocked(request).mockImplementationOnce(() => {
       const sent = Object.assign(new EventEmitter(), {
         end(data: Uint8Array) {
           body = new TextDecoder().decode(data);
-          sent.emit('response', { statusCode, resume: vi.fn() });
+          const response = Object.assign(new EventEmitter(), { statusCode, resume: vi.fn() });
+          sent.emit('response', response);
+          response.emit('end');
         },
       });
       return sent as unknown as ReturnType<typeof httpRequest>;
     });
-    const provider = startTracing(address, 'x-key=1');
+    const provider = startTracing(address, headers);
     trace
       .getTracer('test')
       .startSpan('GET', { attributes: { 'http.method': 'GET', 'http.target': '/?SECRET' } })
@@ -188,7 +198,10 @@ describe('startTracing', () => {
       new URL(`${address}v1/traces`),
       expect.objectContaining({
         method: 'POST',
-        headers: { 'x-key': '1', 'content-type': 'application/json' },
+        headers: {
+          ...(headers && { authorization: 'Bearer a;b,c', 'x-b': '2' }),
+          'content-type': 'application/json',
+        },
       }),
     );
     expect(body).toContain('http.method');
@@ -222,6 +235,38 @@ describe('startTracing', () => {
     const provider = startTracing('http://collector.example.test:4318 ');
     expect(provider).toBeDefined();
     void provider?.shutdown();
+  });
+
+  it('has at most 4 requests open when the collector does not answer', async () => {
+    const request = vi.mocked(httpRequest).mockClear();
+    request.mockImplementation(
+      () =>
+        Object.assign(new EventEmitter(), { end: vi.fn() }) as unknown as ReturnType<
+          typeof httpRequest
+        >,
+    );
+    const provider = startTracing('http://collector.example.test:4318');
+    for (let batch = 0; batch < 6; batch++) {
+      trace.getTracer('test').startSpan('GET').end();
+      void provider?.forceFlush().catch(() => undefined);
+    }
+    await Promise.resolve();
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    ['http://collector.example.test', 'authorization=SECRET'],
+    ['http://user:SECRET@collector.example.test', undefined],
+    ['https://collector.example.test', 'authorization=SECRET%ZZ'],
+    ['https://collector.example.test', 'authorization=a%0ASECRET'],
+    ['https://collector.example.test', 'authorization=SECRET,rest'],
+    ['https://collector.example.test', 'authorization=SECRET,x-empty='],
+  ])('stays off for a key that is not safe or not valid: %s %s', (address, headers) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(startTracing(address, headers)).toBeUndefined();
+    expect(trace.getTracer('test').startSpan('GET').isRecording()).toBe(false);
+    expect(log).toHaveBeenCalledOnce();
+    expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET');
   });
 
   it.each(['jaeger:4318', 'user:SECRET', 'ftp://collector.example.test'])(

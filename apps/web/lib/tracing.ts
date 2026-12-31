@@ -1,4 +1,4 @@
-import { request as httpRequest } from 'node:http';
+import { request as httpRequest, validateHeaderName, validateHeaderValue } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 
 import type {
@@ -10,11 +10,7 @@ import type {
 } from '@opentelemetry/api';
 import { context, propagation, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
-import {
-  ExportResultCode,
-  parseKeyPairsIntoRecord,
-  W3CTraceContextPropagator,
-} from '@opentelemetry/core';
+import { ExportResultCode, W3CTraceContextPropagator } from '@opentelemetry/core';
 import { JsonTraceSerializer } from '@opentelemetry/otlp-transformer';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace';
@@ -22,7 +18,8 @@ import { AlwaysOnSampler, BatchSpanProcessor, TracerProvider } from '@openteleme
 
 /* The only attributes that leave the server. Next.js also records the full URL of each request
  * and each fetch, so an attribute that is not in this list is dropped. Before you add one, make
- * sure that a visitor cannot put a value in it. See docs/tracing.md. */
+ * sure that a visitor cannot put a value in it. Not `next.route`: with NEXT_OTEL_VERBOSE it can be
+ * the real path. See docs/tracing.md. */
 const SAFE_ATTRIBUTES = new Set([
   'error.type',
   'exception.type',
@@ -33,13 +30,12 @@ const SAFE_ATTRIBUTES = new Set([
   'net.peer.port',
   'next.clientComponentLoadCount',
   'next.page',
-  'next.route',
   'next.rsc',
   'next.span_type',
 ]);
 
 // A status, a class name or a system code. The name and code of an error can be any text.
-const SAFE_ERROR_TYPE = /^(\d{3}|[A-Z][A-Za-z]*(Error|Exception)|E[A-Z]+|ERR_[A-Z_]+)$/;
+const SAFE_ERROR_TYPE = /^(\d{3}|[A-Z][A-Za-z]*(Error|Exception)|E[A-Z]+|(UND_)?ERR_[A-Z\d_]+)$/;
 
 function safeValue(key: string, value: AttributeValue | undefined) {
   if (typeof value !== 'string') return value;
@@ -50,7 +46,7 @@ function safeValue(key: string, value: AttributeValue | undefined) {
 function safeAttributes(attributes: Attributes | undefined): Attributes {
   return Object.fromEntries(
     Object.entries(attributes ?? {})
-      .filter(([key]) => SAFE_ATTRIBUTES.has(key))
+      .filter(([key, value]) => SAFE_ATTRIBUTES.has(key) && !Array.isArray(value))
       .map(([key, value]) => [key, safeValue(key, value)]),
   );
 }
@@ -116,13 +112,31 @@ function send(url: URL, headers: Record<string, string>, spans: ReadableSpan[]):
       signal: AbortSignal.timeout(10_000),
     })
       .on('response', (response) => {
-        response.resume();
-        if (response.statusCode === 200) resolve();
-        else reject(new Error(`The collector answered ${response.statusCode}`));
+        response
+          .on('error', reject)
+          .on('end', () => {
+            if (response.statusCode === 200) resolve();
+            else reject(new Error(`The collector answered ${response.statusCode}`));
+          })
+          .resume();
       })
       .on('error', reject)
       .end(JsonTraceSerializer.serializeRequest(spans));
   });
+}
+
+/** Reads `name=value,name=value` with URL encoding. Throws when a part is not valid. */
+function readHeaders(text: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const pair of text.split(',').filter((part) => part.trim())) {
+    const [name = '', ...value] = pair.split('=');
+    const decoded = decodeURIComponent(value.join('=').trim());
+    validateHeaderName(name.trim());
+    validateHeaderValue(name.trim(), decoded);
+    if (!decoded) throw new Error('A header has no value');
+    headers[name.trim()] = decoded;
+  }
+  return headers;
 }
 
 /**
@@ -138,13 +152,34 @@ export function startTracing(collector: string, headers = ''): TracerProvider | 
   }
   url.pathname = `${url.pathname.replace(/\/+$/, '')}/v1/traces`;
 
-  const collectorHeaders = parseKeyPairsIntoRecord(headers);
+  let collectorHeaders: Record<string, string>;
+  try {
+    collectorHeaders = readHeaders(headers);
+  } catch {
+    console.error('TRACING_COLLECTOR_HEADERS is not valid. Tracing is off.');
+    return undefined;
+  }
+  const hasKey = url.username || url.password || Object.keys(collectorHeaders).length > 0;
+  if (hasKey && url.protocol !== 'https:') {
+    console.error('A collector that needs a key must have an https address. Tracing is off.');
+    return undefined;
+  }
+
+  // The batch processor can start a request while others wait. Four hold its whole queue.
+  let open = 0;
   const exporter: SpanExporter = {
     export: (spans, done) => {
-      send(url, collectorHeaders, spans.map(safeSpan)).then(
-        () => done({ code: ExportResultCode.SUCCESS }),
-        (error: Error) => done({ code: ExportResultCode.FAILED, error }),
-      );
+      if (open === 4) {
+        done({ code: ExportResultCode.FAILED });
+        return;
+      }
+      open++;
+      send(url, collectorHeaders, spans.map(safeSpan))
+        .finally(() => open--)
+        .then(
+          () => done({ code: ExportResultCode.SUCCESS }),
+          (error: Error) => done({ code: ExportResultCode.FAILED, error }),
+        );
     },
     shutdown: () => Promise.resolve(),
   };

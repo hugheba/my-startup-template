@@ -73,15 +73,14 @@ it('sends the trace to our address only, without the secret parts', async () => 
   expect(requests[0]?.body).not.toContain('SECRET');
 });
 
-it('sends our headers, and never the keys that the host has for its own collector', async () => {
+it('never sends the keys that the host has for its own collector', async () => {
   vi.stubEnv('TRACING_COLLECTOR_URL', `${address}/in/?tenant=a `);
-  vi.stubEnv('TRACING_COLLECTOR_HEADERS', 'authorization=Bearer%20OUR-KEY,x-team=web');
   await register();
   visit();
 
   await stop();
   expect(requests.map(({ url }) => url)).toEqual(['/in/v1/traces?tenant=a']);
-  expect(requests[0]?.headers).toMatchObject({ authorization: 'Bearer OUR-KEY', 'x-team': 'web' });
+  expect(requests).toHaveLength(1);
   expect(JSON.stringify(requests[0]?.headers)).not.toContain('HOST-KEY');
 });
 
@@ -96,7 +95,8 @@ it('closes the connection to a collector that does not finish its answer', async
   await register();
   visit();
 
-  await stop();
+  // Not finished while the connection is open.
+  await expect(stop()).rejects.toThrow();
   await closed;
   expect(limit).toHaveBeenCalledExactlyOnceWith(10_000);
 });
@@ -109,12 +109,8 @@ it('loses the trace, and nothing else, when the collector refuses it', async () 
   await expect(stop()).rejects.toThrow('The collector answered 401');
 });
 
-it.each([
-  ['the collector has no TLS', 'https:', ''],
-  ['a header is not valid', 'http:', 'authorization=a%0Ab'],
-])('sends nothing when %s', async (_, protocol, headers) => {
-  vi.stubEnv('TRACING_COLLECTOR_URL', address.replace('http:', protocol));
-  vi.stubEnv('TRACING_COLLECTOR_HEADERS', headers);
+it('sends nothing when the collector has no TLS', async () => {
+  vi.stubEnv('TRACING_COLLECTOR_URL', address.replace('http:', 'https:'));
   await register();
   visit();
   await expect(stop()).rejects.toThrow();

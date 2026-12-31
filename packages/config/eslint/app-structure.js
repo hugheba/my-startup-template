@@ -19,9 +19,9 @@ const ROUTE_FILE =
   /^(page|layout|template|loading|error|global-error|not-found|global-not-found|forbidden|unauthorized|default|route|sitemap|robots|manifest|(icon|apple-icon|opengraph-image|twitter-image)\d*)(\.(integration\.)?test)?\.[a-z]+$/;
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** (group), [param], [...param], @slot, _private, %5F (a real underscore in the address) and
- * (.)intercepted, around a kebab-case name. */
+ * (.)intercepted, around a kebab-case name. The name is the address, so it can have dots: feed.xml. */
 const ROUTE_FOLDER =
-  /^(\[{1,2}(\.\.\.)?[\w-]+\]{1,2}|(\((\.{1,3})\))*(@|_|%5F)?[a-z0-9]+(-[a-z0-9]+)*|\([a-z0-9]+(-[a-z0-9]+)*\))$/;
+  /^((\(\.{1,3}\))*(\[{1,2}(\.\.\.)?[\w-]+\]{1,2}|(@|_|%5F)?\.?[a-z0-9]+([-.][a-z0-9]+)*)|\([a-z0-9]+(-[a-z0-9]+)*\))$/;
 
 const folders = (path) =>
   readdirSync(path, { withFileTypes: true })
@@ -32,7 +32,13 @@ const folders = (path) =>
 function zones(appRoot, sourceRoot) {
   const topLevel = folders(sourceRoot);
   const features = topLevel.includes('features') ? folders(join(sourceRoot, 'features')) : [];
-  const shared = topLevel.filter((name) => !NOT_SHARED.includes(name));
+  const isShared = (name) => !NOT_SHARED.includes(name);
+  const shared = topLevel.filter(isShared);
+  if (sourceRoot !== appRoot) {
+    // An app with src/ can have folders beside it too.
+    const beside = folders(appRoot).filter((name) => name !== 'src' && isShared(name));
+    shared.push(...beside.map((name) => join(appRoot, name)));
+  }
 
   return [
     {
@@ -109,8 +115,8 @@ const fileNames = {
 };
 
 const SERVER_PACKAGE = /^(server-only|next\/(headers|cache|server))$/;
-/** Next.js runs this file in the browser, and it does not need 'use client'. */
-const BROWSER_ENTRY = /^instrumentation-client\.[jt]sx?$/;
+/** Next.js runs this file, in the root or in src/, in the browser without 'use client'. */
+const BROWSER_ENTRY = /^(src[\\/])?instrumentation-client\.[jt]sx?$/;
 const MARKED_SERVER_ONLY = /^import ['"]server-only['"]/m;
 
 const typesOnly = (node) =>
@@ -130,7 +136,7 @@ const noServerCodeInClient = {
   },
   create(context) {
     const isClient =
-      BROWSER_ENTRY.test(basename(context.filename)) ||
+      BROWSER_ENTRY.test(relative(dirname(context.options[0]), context.filename)) ||
       context.sourceCode.ast.body.some((node) => node.directive === 'use client');
     if (!isClient) return {};
 
@@ -202,6 +208,8 @@ export default function appStructure(appRoot) {
           'error',
           { basePath: sourceRoot, zones: zones(appRoot, sourceRoot) },
         ],
+        // The compiler removes `import {} from 'server-only'`, and the protection with it.
+        'import/no-empty-named-blocks': 'error',
         'structure/file-names': ['error', sourceRoot],
         'structure/no-server-code-in-client': ['error', tsconfig],
         'no-restricted-syntax': ['error', ...HIDDEN_IMPORTS],

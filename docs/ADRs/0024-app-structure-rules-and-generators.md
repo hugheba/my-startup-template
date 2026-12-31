@@ -11,7 +11,7 @@ An instruction in a document is not a guarantee. The sources in [the research no
 
 ## Decision
 
-**Folders by feature, and imports in one direction:** shared code, then `features/`, then `app/`. A feature does not import another feature. [`AGENTS.md`](../../AGENTS.md#structure-of-appsweb) has the table. There is no `src` folder, because the app had none and a move has no benefit. A project that has `src/app` can copy the rules and the generators without a change. An app does not import another app in `apps/`.
+**Folders by feature, and imports in one direction:** shared code, then `features/`, then `app/`. A feature does not import another feature. [`AGENTS.md`](../../AGENTS.md#structure-of-appsweb) has the table. There is no `src` folder, because the app had none and a move has no benefit. A project that has `src/app` can copy the rules and the generators without a change. Only `scripts/verify-generators.mjs` needs new paths there, because it reads the folders of `apps/web`. An app does not import another app in `apps/`.
 
 **`packages/` is for a second app.** Until there is one, a package only adds a boundary that nobody needs. Basic components are in `components/ui`, where shadcn/ui writes them.
 

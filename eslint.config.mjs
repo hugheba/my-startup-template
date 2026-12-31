@@ -1,4 +1,4 @@
-import { globSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import appStructure from '@my-startup-template/eslint-config/app-structure';
@@ -17,17 +17,23 @@ import nextPlugin from '@next/eslint-plugin-next';
  * Individual workspace `eslint.config.mjs` files still exist — they're used by
  * the per-workspace `lint` script (run from inside the workspace dir).
  */
-const apps = globSync('apps/*/next.config.{ts,js,mjs}', { cwd: import.meta.dirname }).map(dirname);
+const apps = globSync('apps/*/package.json', { cwd: import.meta.dirname })
+  .filter(
+    (file) => JSON.parse(readFileSync(join(import.meta.dirname, file), 'utf8')).dependencies?.next,
+  )
+  .map(dirname);
 
 export default [
   ...reactLibConfig,
-  {
-    files: apps.map((app) => `${app}/**/*.{ts,tsx,js,jsx}`),
-    plugins: { '@next/next': nextPlugin },
-    rules: {
-      ...nextPlugin.configs.recommended.rules,
-      ...nextPlugin.configs['core-web-vitals'].rules,
+  ...apps.flatMap((app) => [
+    {
+      files: [`${app}/**/*.{ts,tsx,js,jsx}`],
+      plugins: { '@next/next': nextPlugin },
+      rules: {
+        ...nextPlugin.configs.recommended.rules,
+        ...nextPlugin.configs['core-web-vitals'].rules,
+      },
     },
-  },
-  ...apps.flatMap((app) => appStructure(join(import.meta.dirname, app))),
+    ...appStructure(join(import.meta.dirname, app)),
+  ]),
 ];

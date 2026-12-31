@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, globSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 import type { PlopTypes } from '@turbo/gen';
 
@@ -17,6 +17,16 @@ const pascal = (name: string) =>
 /** order-history -> Order history */
 const title = (name: string) =>
   `${name.charAt(0).toUpperCase()}${name.slice(1)}`.replaceAll('-', ' ');
+
+/** The address of a page or route handler, for example app/(shop)/orders/page.tsx -> /orders.
+ * An optional catch-all, orders/[[...slug]], answers /orders too. */
+const address = (file: string) =>
+  file
+    .replaceAll('\\', '/')
+    .replace(/\.\w+$/, '')
+    .replaceAll(/\([^)]*\)\//g, '')
+    .replace(/^app(.*)\/(page|route)$|^pages(\/.+?)(\/index)?$/, '$1$3')
+    .replace(/\/\[\[[^/]*\]\]$/, '');
 
 export default function generator(plop: PlopTypes.NodePlopAPI): void {
   const root = plop.getDestBasePath();
@@ -132,12 +142,11 @@ export default function generator(plop: PlopTypes.NodePlopAPI): void {
           if (!route.split('/').every((part) => NAME.test(part))) {
             return `"${route}" is not a correct path. For each part between slashes: ${NAME_RULE}`;
           }
-          // app/(marketing)/privacy/page.tsx also answers /privacy: a (group) is not in the address.
-          // A page and a route handler cannot have the same address.
-          const taken = globSync('**/{page,route}.{tsx,ts,jsx,js}', {
-            cwd: join(root, place('app')),
-          }).find((file) => dirname(file.replaceAll(/\([^)]*\)\//g, '')) === route);
-          return !taken || `app/${taken} already answers /${route}. Use another path.`;
+          // Next.js stops the build if two files have the same address.
+          const taken = globSync('{app/**/{page,route},pages/**/*}.{tsx,ts,jsx,js}', {
+            cwd: join(root, WEB, inSrc),
+          }).find((file) => address(file) === `/${route}`);
+          return !taken || `${taken} already answers /${route}. Use another path.`;
         },
       },
       {

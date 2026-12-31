@@ -73,14 +73,14 @@ function gen(...args) {
   return { ok: status === 0, output: stdout + stderr };
 }
 
-/** Every file in apps/web that is not in the original, with its text. */
-function newFiles() {
+/** Every file in apps/web, with its text. Without `all`, only the ones that are not in the original. */
+function newFiles(all = false) {
   const find = (folder) =>
     execFileSync('find', [folder, '-type', 'f'], { cwd: copy, encoding: 'utf8' })
       .trim()
       .split('\n')
-      .filter((file) => !existsSync(join(root, file)));
-  const files = ['app', 'components', 'e2e', 'features'].flatMap((name) =>
+      .filter((file) => all || !existsSync(join(root, file)));
+  const files = ['app', 'components', 'e2e', 'features', 'pages'].flatMap((name) =>
     existsSync(join(copy, 'apps/web', name)) ? find(`apps/web/${name}`) : [],
   );
   return Object.fromEntries(
@@ -115,12 +115,21 @@ assert.deepEqual(generate(), first, 'The second run gave different files.');
 console.log('pass  each generator, two times with the same result');
 
 // Pages that people wrote: the generated page cannot have the same address.
-const OTHER_PAGES = ['app/generated-api/route.ts', 'app/(group)/generated-old/page.jsx'];
+const OTHER_PAGES = [
+  'app/generated-api/route.ts',
+  'app/(group)/generated-old/page.jsx',
+  'app/generated-docs/[[...slug]]/page.tsx',
+  'pages/generated-first.tsx',
+  'pages/generated-second/index.jsx',
+];
 for (const file of OTHER_PAGES) {
   mkdirSync(dirname(join(copy, 'apps/web', file)), { recursive: true });
   writeFileSync(join(copy, 'apps/web', file), '');
 }
-const before = newFiles();
+// The same text again is not a visible change, so a person changed these two files.
+const CHANGED = ['features/g1/queries.ts', 'components/ui/generated-badge.tsx'];
+for (const file of CHANGED) writeFileSync(join(copy, 'apps/web', file), '// changed by hand\n');
+const before = newFiles(true);
 
 const REJECTED = [
   // Nobody answers a question here, so a wrong number of values is an error.
@@ -129,8 +138,15 @@ const REJECTED = [
   [['component', '--args', 'badge', 'ui', 'more'], /pnpm gen component --args/],
   [['no-such-generator', '--args', 'g2'], /pnpm gen feature --args <name>/],
   [['no-such-generator'], /pnpm gen feature --args <name>/],
+  [['feature', 'g2'], /pnpm gen feature --args <name>/],
+  [['component', '--args=badge'], /pnpm gen component --args <name>/],
+  [['feature', '--args', 'g2', '--args', 'g3'], /pnpm gen feature --args <name>/],
   [['route', '--args', 'generated-api', 'g1'], /route\.ts already answers \/generated-api/],
   [['route', '--args', 'generated-old', 'g1'], /page\.jsx already answers \/generated-old/],
+  // This page answers /generated-docs too, and Next.js stops the build if there are two.
+  [['route', '--args', 'generated-docs', 'g1'], /slug\]\]\/page\.tsx already answers/],
+  [['route', '--args', 'generated-first', 'g1'], /pages\/generated-first\.tsx already answers/],
+  [['route', '--args', 'generated-second', 'g1'], /index\.jsx already answers/],
   [['feature', '--args', 'g1'], /already exist/],
   [['component', '--args', 'generated-badge', 'ui'], /already exist/],
   [['route', '--args', 'g1', 'g1'], /already answers \/g1/],
@@ -149,9 +165,14 @@ for (const [command, reason] of REJECTED) {
   assert.ok(!ok, `pnpm gen ${command.join(' ')} must fail`);
   assert.match(output, reason);
 }
-assert.deepEqual(newFiles(), before, 'A rejected command changed a file.');
+assert.deepEqual(newFiles(true), before, 'A rejected command changed a file.');
+for (const file of CHANGED) {
+  writeFileSync(join(copy, 'apps/web', file), first[`apps/web/${file}`]);
+}
+rmSync(join(copy, 'apps/web/pages'), { recursive: true });
 rmSync(join(copy, 'apps/web/app/generated-api'), { recursive: true });
 rmSync(join(copy, 'apps/web/app/(group)'), { recursive: true });
+rmSync(join(copy, 'apps/web/app/generated-docs'), { recursive: true });
 console.log('pass  wrong names and existing files are rejected, and nothing changes');
 
 // A project can have a src folder. The browser tests stay beside it.

@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -166,12 +174,11 @@ describe('server code stays out of browser code', () => {
   good('instrumentation-client.integration.test.ts', "import 'node:fs';");
 
   // The compiler removes an import of types, and the protection with it.
-  for (const code of [
-    "import type {} from 'server-only';",
-    "import { type A } from 'server-only';",
-  ]) {
-    bad('features/users/queries.ts', code, /Add `import 'server-only';`/);
-  }
+  const missing = /Add `import 'server-only';`/;
+  bad('features/users/queries.ts', "import { type A } from 'server-only';", missing);
+  const empty = /empty named import/;
+  bad('features/users/queries.ts', "import type {} from 'server-only';", missing, empty);
+  bad('features/users/queries.ts', "import {} from 'server-only';", empty);
   bad('features/users/queries.ts', 'export const a = 1;', /Add `import 'server-only';`/);
   good('features/users/queries.ts', "import 'server-only';");
   bad(
@@ -194,6 +201,7 @@ describe('file names', () => {
   bad('lib/useMenu.integration.test.ts', '', kebab('useMenu.integration.test.ts'));
   bad('features/userProfile/queries.test.ts', '', kebab('userProfile'));
   bad('app/userProfile/page.tsx', '', kebab('userProfile'));
+  bad('app/feed.XML/route.ts', '', kebab('feed.XML'));
   bad('app/user-menu.tsx', '', /file-names: app\/ holds only .*Move "user-menu.tsx" to features/);
   bad('app/page2.tsx', '', /file-names: app\/ holds only/);
   bad('app/page.helpers.tsx', '', /file-names: app\/ holds only/);
@@ -212,6 +220,9 @@ describe('file names', () => {
     'app/%5Fhealth/route.ts',
     'app/(marketing)/@modal/(..)photo/[photoId]/page.tsx',
     'app/docs/[[...slug]]/route.ts',
+    'app/feed.xml/route.ts',
+    'app/.well-known/security.txt/route.ts',
+    'app/@modal/(.)[photoId]/page.tsx',
   ]) {
     good(path, '');
   }
@@ -225,6 +236,7 @@ describe('an app with a src folder, beside a second app', () => {
     write(join(web, '../admin'), path, text);
   }
   write(web, 'next.config.ts', '');
+  write(web, 'lib/old.ts', '');
   const linter = linterFor(web);
   const check = (path, code, expected) =>
     it(`${expected ? 'rejects' : 'accepts'} ${path}: ${code.replaceAll('\n', ' ')}`, async () => {
@@ -239,6 +251,11 @@ describe('an app with a src folder, beside a second app', () => {
   check('src/features/users/new.ts', "import '@/features/orders/queries';", /another feature/);
   check('src/features/users/queries.ts', '', /Add `import 'server-only';`/);
   check('src/instrumentation-client.ts', "import 'next/headers';", /runs only on the server/);
+  check('src/features/users/instrumentation-client.ts', "import 'node:fs';");
+  check('instrumentation-client.ts', "import 'node:fs';", /runs only on the server/);
+  // Next.js permits folders beside src/ too.
+  check('lib/old.ts', "import '../src/app/layout';", /Shared code must not import/);
+  check('lib/old.ts', "import '../src/lib/utils';");
   check('src/app/[orderId]/page.tsx', "import '@/features/orders/queries';");
   check('src/app/menu.tsx', '', /app\/ holds only/);
   check('e2e/BadName.e2e.ts', '', /kebab-case/);
@@ -251,8 +268,42 @@ describe('an app with a src folder, beside a second app', () => {
   check('next.config.ts', "import './src/lib/utils';");
 });
 
+it('accepts an app that has only pages', async () => {
+  const small = join(app, 'small/apps/web');
+  for (const path of ['tsconfig.json', 'app/layout.tsx']) write(small, path, files[path]);
+  assert.deepEqual(await errors('app/page.tsx', "import './layout';", linterFor(small), small), []);
+});
+
+const repository = fileURLToPath(new URL('../../../', import.meta.url));
+
+describe('the config in the root of the repository', () => {
+  const copy = (name) => {
+    const root = join(app, name);
+    write(root, 'package.json', '{}');
+    cpSync(join(repository, 'eslint.config.mjs'), join(root, 'eslint.config.mjs'));
+    symlinkSync(join(repository, 'node_modules'), join(root, 'node_modules'));
+    return root;
+  };
+
+  it('has the rules for each Next.js app, also without a next.config file', async () => {
+    const root = copy('two-apps');
+    const admin = join(root, 'apps/admin');
+    for (const [path, text] of Object.entries(files)) write(admin, path, text);
+    write(admin, 'package.json', '{"dependencies":{"next":"1.0.0"}}');
+    write(root, 'apps/worker/package.json', '{}');
+    const linter = new ESLint({ cwd: root });
+    const found = await errors('lib/new.ts', "import '@/app/layout';", linter, admin);
+    assert.match(found.join(), /Shared code must not import/);
+    assert.deepEqual(await errors('New.ts', '', linter, join(root, 'apps/worker')), []);
+  });
+
+  it('works without a Next.js app', async () => {
+    const root = copy('no-app');
+    assert.deepEqual(await errors('new.ts', '', new ESLint({ cwd: root }), root), []);
+  });
+});
+
 describe('the rules are on in apps/web', () => {
-  const repository = fileURLToPath(new URL('../../../', import.meta.url));
   // `pnpm lint` starts in apps/web, and the commit hook in the root of the repository.
   for (const cwd of [join(repository, 'apps/web'), repository]) {
     it(`from ${cwd === repository ? 'the root' : 'apps/web'}`, async () => {

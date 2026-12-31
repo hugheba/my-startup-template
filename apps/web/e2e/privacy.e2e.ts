@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { CONSENT_VERSION, POLICY_VERSION } from '../lib/privacy-policy';
 
@@ -507,3 +507,42 @@ test('no address in a recording has a query or a fragment', async ({ page }) => 
   expect(markers(replay())).toEqual([]);
   expect(seen.requests.join()).not.toContain('marker-');
 });
+
+for (const failure of ['a server error', 'no answer']) {
+  test(`after ${failure}, off and a quick new Accept, the old event stays away`, async ({
+    page,
+  }) => {
+    const seen = await watchPostHog(page);
+    const identifiers = (body: string) =>
+      [...body.matchAll(/"uuid":"([^"]+)"/g)].map(([, uuid]) => uuid ?? '');
+    await page.goto('/');
+    await banner(page).getByRole('button', { name: 'Accept' }).click();
+    await waitForReplay(page, seen.bodies);
+
+    const failed: string[] = [];
+    const fail = (route: Route) => {
+      failed.push(...identifiers(unpack(route.request().postDataBuffer() ?? Buffer.from('{}'))));
+      return failure === 'no answer'
+        ? route.abort()
+        : route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' } });
+    };
+    await page.route(/posthog\.invalid\/[es]\//, fail);
+    await page.getByRole('button', { name: 'Primary' }).click();
+    await expect.poll(() => failed.length).toBeGreaterThan(0);
+    await footer(page).getByRole('button', { name: 'Turn off analytics' }).click();
+    await footer(page).getByRole('button', { name: 'Change analytics choice' }).click();
+    // What was already on its way.
+    await page.waitForTimeout(500);
+    await page.unroute(/posthog\.invalid\/[es]\//, fail);
+    seen.bodies.length = 0;
+    await banner(page).getByRole('button', { name: 'Accept' }).click();
+
+    // Longer than the first waits before a retry.
+    await passTime(page);
+    await page.getByRole('button', { name: 'Primary' }).click();
+    // A new event arrives, so an old one could have arrived too.
+    await expect.poll(() => seen.bodies.join()).toContain('$autocapture');
+    const arrived = seen.bodies.flatMap(identifiers);
+    expect(arrived.filter((uuid) => failed.includes(uuid))).toEqual([]);
+  });
+}

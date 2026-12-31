@@ -101,6 +101,13 @@ export async function syncAnalytics(): Promise<void> {
       opt_out_persistence_by_default: true,
       // Batched events are still sent after an opt-out.
       request_batching: false,
+      // PostHog tries a failed request again later, also after an opt-out and a new opt-in,
+      // but never after a 4xx answer. The cost: a network failure loses the event.
+      // shortcut: an answer from 201 to 399 is still tried again, because PostHog does not
+      // report it here; look at this again if a proxy in front of PostHog gives such answers.
+      on_request_error: (response) => {
+        response.statusCode = 400;
+      },
       // A cookie for this host only, so that removePostHogStorage can delete it.
       cross_subdomain_cookie: false,
 
@@ -145,8 +152,6 @@ export async function syncAnalytics(): Promise<void> {
     posthog.__loaded = true;
     // PostHog still has the deleted identifier in memory. A reset right after the
     // opt-out could send a request, so it waits until here.
-    // shortcut: an event that failed just before the opt-out can still follow a quick new
-    // Accept; needs a way to empty PostHog's retry queue.
     posthog.reset(true);
   }
   posthog.opt_in_capturing({ captureEventName: false });

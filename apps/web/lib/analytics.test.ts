@@ -294,6 +294,16 @@ describe('what may leave the browser', () => {
     expect(mask('href', '#icon', 'use')).toBe('#icon');
   });
 
+  it('never lets PostHog try a failed request again', async () => {
+    const { on_request_error } = await settings();
+    // No answer at all is 0.
+    for (const statusCode of [0, 500]) {
+      const response = { statusCode };
+      on_request_error?.(response);
+      expect(response.statusCode).toBe(400);
+    }
+  });
+
   it('drops every console log', async () => {
     const { logs } = await settings();
     if (typeof logs?.beforeSend !== 'function') throw new Error('logs.beforeSend is not set');

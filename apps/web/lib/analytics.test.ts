@@ -272,6 +272,28 @@ describe('what may leave the browser', () => {
     });
   });
 
+  it('removes the parameters from the addresses in a recorded page, and nothing else', async () => {
+    const { session_recording } = await settings();
+    const mask = (name: string, value: string, tag = 'a') =>
+      session_recording?.maskAttributeFn?.(name, value, document.createElement(tag));
+
+    expect(mask('href', 'https://example.com/a?email=a@example.com#name')).toBe(
+      'https://example.com/a',
+    );
+    expect(mask('href', '?q=secret')).toBe('');
+    expect(mask('xlink:href', '#secret')).toBe('');
+    expect(mask('formaction', 'search?q=secret', 'button')).toBe('search');
+    expect(mask('srcset', 'https://a.test/1.png?a=1 1x, https://a.test/2.png?a=2 2x')).toBe(
+      'https://a.test/1.png 1x, https://a.test/2.png 2x',
+    );
+    // The rest of a style sheet without spaces must stay, or the replay loses its style.
+    expect(mask('_cssText', 'a{background:url(https://a.test/a.png?b=1)}b{color:#fff}')).toBe(
+      'a{background:url(https://a.test/a.png)}b{color:#fff}',
+    );
+    expect(mask('class', 'bg-[#fff] what?')).toBe('bg-[#fff] what?');
+    expect(mask('href', '#icon', 'use')).toBe('#icon');
+  });
+
   it('drops every console log', async () => {
     const { logs } = await settings();
     if (typeof logs?.beforeSend !== 'function') throw new Error('logs.beforeSend is not set');

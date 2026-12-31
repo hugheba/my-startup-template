@@ -426,3 +426,84 @@ test('no personal data leaves in addresses, titles, link texts or replay', async
   expect(bodies(false)).toContain('$autocapture');
   expect(bodies(false)).not.toContain('secret');
 });
+
+test('no address in a recording has a query or a fragment', async ({ page }) => {
+  const seen = await watchPostHog(page, EVERYTHING_ON);
+  const replay = () => seen.bodies.filter((body) => body.includes('"$snapshot"')).join();
+  const events = () => seen.bodies.filter((body) => !body.includes('"$snapshot"')).join();
+  const address = (path: string, name: string) =>
+    `${path}?email=marker-${name}-query@example.com#marker-${name}-hash`;
+  // In the page before the first snapshot, and added while it records.
+  const addAddresses = (when: string) =>
+    page.evaluate(
+      ([html]) => document.getElementById('content')?.insertAdjacentHTML('beforeend', html),
+      [
+        `<p>shown-${when}</p>
+        <a href="${address('/privacy', `${when}-link`)}">Link ${when}</a>
+        <a href="?email=marker-${when}-bare-query">x</a><a href="#marker-${when}-bare-hash">x</a>
+        <form action="${address('/privacy', `${when}-action`)}">
+          <button type="button" formaction="${address('search', `${when}-formaction`)}">x</button>
+        </form>
+        <img alt="" src="${address('/a.png', `${when}-src`)}"
+          srcset="${address('/b.png', `${when}-srcset`)} 1x">
+        <iframe title="x" src="${address('https://frame.invalid/', `${when}-frame`)}"></iframe>
+        <p style="background: url('${address('https://image.invalid/a.png', `${when}-style`)}')"
+          data-share="${address('https://share.invalid/', `${when}-data`)}"></p>
+        <svg><use href="#icon-${when}"></use></svg>`,
+      ] as const,
+    );
+
+  await page.goto(address('/', 'first'));
+  await addAddresses('before');
+  await banner(page).getByRole('button', { name: 'Accept' }).click();
+  await waitForReplay(page, seen.bodies);
+  await addAddresses('during');
+  await page.evaluate(() =>
+    document.querySelector('a')?.setAttribute('href', '/privacy?email=marker-changed'),
+  );
+
+  // Navigation inside the app, as a Next.js link does it.
+  await page.evaluate(
+    (url) =>
+      (window as unknown as { next: { router: { push(url: string): void } } }).next.router.push(
+        url,
+      ),
+    address('/privacy', 'inside'),
+  );
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
+  await addAddresses('second');
+  await page.getByRole('link', { name: 'Link second' }).click();
+  await page.waitForURL(/marker-second-link-query/);
+  await page.waitForLoadState();
+  await expect
+    .poll(() => seen.requests.filter((url) => url.includes('recorder.js')).length)
+    .toBe(2);
+  await addAddresses('last');
+  // PostHog sends a recording a few seconds after the last change.
+  await expect(async () => {
+    await page.locator('#content').click({ position: { x: 3, y: 3 } });
+    expect(replay()).toContain('shown-last');
+  }).toPass();
+
+  // The recording has the elements, the page views and the paths, so the check below means something.
+  for (const part of [
+    'shown-before',
+    'shown-during',
+    'shown-second',
+    '/privacy',
+    '/a.png',
+    '/b.png',
+    'frame.invalid',
+    'image.invalid',
+    'share.invalid',
+    '#icon-before',
+    '$pageview',
+  ]) {
+    expect(replay()).toContain(part);
+  }
+  expect(events()).toContain('$pageview');
+  const markers = (text: string) => [...new Set(text.match(/marker-[a-z-]+/g))].sort();
+  expect(markers(events())).toEqual([]);
+  expect(markers(replay())).toEqual([]);
+  expect(seen.requests.join()).not.toContain('marker-');
+});

@@ -137,6 +137,8 @@ export async function syncAnalytics(): Promise<void> {
           ...request,
           name: request.name?.replace(/[?#].*$/, ''),
         }),
+        // The function above sees the address of the page and of requests, not those in the page.
+        maskAttributeFn: withoutAddressParameters,
       },
     });
   } else if (!posthog.__loaded) {
@@ -157,6 +159,17 @@ function withoutUrlParameters(event: CaptureResult | null): CaptureResult | null
   const json = JSON.stringify(event.properties);
   event.properties = JSON.parse(json.replace(/(https?:\/\/[^\s"\\?#]*)[?#][^\s"\\]*/g, '$1'));
   return event;
+}
+
+/** The same for replay, which calls this for every attribute of every element. Even `#top` in a
+ *  link holds the full page address there: the recorder makes addresses absolute first. */
+function withoutAddressParameters(name: string, value: string, element?: Element): string {
+  // `use` names an icon in the page by its fragment.
+  if (/(href|src|action)$/.test(name) && element?.localName !== 'use') {
+    return value.replace(/[?#].*$/s, '');
+  }
+  // Also in srcset, style, style sheets and data attributes, so stop at a quote or a bracket.
+  return value.replace(/(https?:\/\/[^\s"'()?#]*)[?#][^\s"'()]*/g, '$1');
 }
 
 /** Every name that PostHog stores starts with `ph_` or `__ph_`. */

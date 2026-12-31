@@ -21,6 +21,9 @@ const CRITICAL = [
   // What the visitor is told about personal data, and the check that stops an unfinished policy.
   'app/**/privacy/**/*.{ts,tsx}',
   'lib/privacy-*.ts',
+  // Decide if traces leave the server, and what is in them.
+  'instrumentation.ts',
+  'lib/tracing.ts',
 ];
 // Vitest passes a limit that matches no file, so a renamed file would lose its limit in silence.
 for (const pattern of CRITICAL) {

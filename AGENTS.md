@@ -135,7 +135,8 @@ Where the rule applies today:
 ### Sidecar images
 
 **A sidecar is a dependency.** The services in `.devcontainer/docker-compose.yml` — today Postgres
-and Adminer (see [Database](#database)) plus Homepage (see [Dev dashboard](#dev-dashboard)) — are
+and Adminer (see [Database](#database)), Homepage (see [Dev dashboard](#dev-dashboard)) and the
+optional [Mailpit](docs/mailpit.md) and [Jaeger](docs/tracing.md) — are
 pinned by **digest**, never by tag. A tag is
 mutable: `postgres:16` is a different filesystem this week than last, and the whole point of this
 section is that two people on the same commit get the same bytes. `:latest` is the same failure with
@@ -159,7 +160,7 @@ by hand.
 Resolve a digest with `docker buildx imagetools inspect <image>:<tag>` and keep the tag beside it, so a
 reader can see which version it is.
 
-> The gate reports counts rather than a bare "passed" — currently `3 container image(s) across 1 compose file(s)`. That is deliberate. A gate over an empty set passes for the same reason a working one does, and the count is the only thing that tells those two states apart. It earned its keep before there was anything to check: the first version globbed `**/docker-compose*.yml`, which Node's `globSync` never descends into `.devcontainer/` for, and the printed `0 compose file(s)` is what exposed it.
+> The gate reports counts rather than a bare "passed" — currently `5 container image(s) across 1 compose file(s)`. That is deliberate. A gate over an empty set passes for the same reason a working one does, and the count is the only thing that tells those two states apart. It earned its keep before there was anything to check: the first version globbed `**/docker-compose*.yml`, which Node's `globSync` never descends into `.devcontainer/` for, and the printed `0 compose file(s)` is what exposed it.
 
 **Every pnpm setting lives in `pnpm-workspace.yaml`.** As of pnpm 11 the `pnpm` field in `package.json` is not read at all, and `.npmrc` is restricted to auth and registry credentials. The two failure modes are not equal, and the difference matters: a leftover `pnpm` field in `package.json` produces a warning naming the ignored keys, but a setting left in `.npmrc` is dropped in **complete silence** — `node-linker=isolated` there changes nothing and says nothing. That silent case is the dangerous one, because `.npmrc` is where `nodeLinker: hoisted` used to live and that setting is load-bearing for AWS Amplify SSR deploys. `.npmrc` is therefore kept as an empty file whose only content is a comment saying where settings go.
 
@@ -188,7 +189,8 @@ Every port that this stack publishes on your machine is five digits: `PORT_BLOCK
 | `10`            | PostgreSQL                                 | yes             |
 | `11`            | Adminer                                    | yes             |
 | `12`            | Homepage (the [dashboard](#dev-dashboard)) | yes             |
-| `13`            | Mail test inbox                            | no              |
+| `13`            | [Mailpit](docs/mailpit.md), a test inbox   | when turned on  |
+| `14`            | [Jaeger](docs/tracing.md), shows traces    | when turned on  |
 | `20`–`29`       | Supabase development                       | no              |
 | `30`–`59`       | Supabase test stacks                       | no              |
 | `60`–`69`       | Debuggers                                  | no              |
@@ -272,7 +274,7 @@ Two more details that look like bugs if you meet them cold. Each tile carries **
 | Web UI                        | <http://localhost:20011> (Adminer, also a sidecar)        |
 | Data                          | Named volume `pgdata`; wipe with `docker compose down -v` |
 
-**To run without PostgreSQL and Adminer**, for example because the project uses another database, set `COMPOSE_PROFILES=` (empty) in [`.devcontainer/.env`](.devcontainer/.env), and then [recreate the stack](#when-a-host-port-is-already-in-use). The same applies when you turn them on again: a change does not reach a stack that already exists. The two services are in the Compose profile `postgres`, which that line turns on by default. The `pgdata` volume stays, so the data is kept. To remove the two dashboard tiles also, delete `db:5432` and `adminer:8080` from `forwardPorts` and `portsAttributes`, delete the `Reference` group in `services.extra.yaml`, and run `pnpm dashboard:sync`. As with `PORT_BLOCK`, a `COMPOSE_PROFILES` in your shell wins over the file.
+**To run without PostgreSQL and Adminer**, for example because the project uses another database, set `COMPOSE_PROFILES=` (empty) in [`.devcontainer/.env`](.devcontainer/.env), and then [recreate the stack](#when-a-host-port-is-already-in-use). The same applies when you turn them on again: a change does not reach a stack that already exists. The two services are in the Compose profile `postgres`, which that line turns on by default. The `pgdata` volume stays, so the data is kept. To remove the two dashboard tiles also, delete `db:5432` and `adminer:8080` from `forwardPorts` and `portsAttributes`, delete the two database entries in `services.extra.yaml`, and run `pnpm dashboard:sync`. As with `PORT_BLOCK`, a `COMPOSE_PROFILES` in your shell wins over the file.
 
 **Postgres major 17 tracks Supabase**, which is this template's recommended hosted path — their self-hosted default moved 15 → 17 in June 2026. Matching majors means the same SQL, extensions and dump/restore behaviour in both places. Bump it **by hand**, together with whatever Supabase runs: a Postgres major upgrade is a data migration, not a version bump.
 

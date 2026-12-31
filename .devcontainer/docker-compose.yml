@@ -82,10 +82,16 @@ services:
     # so the first query of a session fails and the second succeeds — the kind
     # of intermittent failure nobody reproduces on demand.
     #
-    # `required: false` lets `app` start when the `postgres` profile is off. When
-    # it is on, `app` still waits.
+    # `required: false` lets `app` start when the profile of the service is off.
+    # When it is on, `app` still waits.
     depends_on:
       db:
+        condition: service_healthy
+        required: false
+      mailpit:
+        condition: service_healthy
+        required: false
+      jaeger:
         condition: service_healthy
         required: false
 
@@ -158,6 +164,36 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # ---------------------------------------------------------------------------
+  # Mailpit — a test inbox for email, at http://localhost:20013
+  # ---------------------------------------------------------------------------
+  # Off by default: add `mailpit` to COMPOSE_PROFILES in .devcontainer/.env. See
+  # docs/mailpit.md. The image has its own health check, which `app` waits for.
+  mailpit:
+    profiles: [mailpit]
+    image: axllent/mailpit:${MAILPIT_IMAGE_TAG}@${MAILPIT_IMAGE_DIGEST}
+    # The web page and API only. SMTP (1025) stays inside the Compose network.
+    ports:
+      - '127.0.0.1:${PORT_BLOCK:-200}13:8025'
+
+  # ---------------------------------------------------------------------------
+  # Jaeger — shows the traces of the web app, at http://localhost:20014
+  # ---------------------------------------------------------------------------
+  # Off by default: add `jaeger` to COMPOSE_PROFILES in .devcontainer/.env. See
+  # docs/tracing.md. The traces are in memory: they are gone when it stops.
+  jaeger:
+    profiles: [jaeger]
+    image: jaegertracing/jaeger:${JAEGER_IMAGE_TAG}@${JAEGER_IMAGE_DIGEST}
+    # The image has no health check of its own. 13133 is Jaeger's status page.
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:13133/status']
+      interval: 15s
+      start_period: 30s
+      start_interval: 1s
+    # The web page and API only. The collector (4318) stays inside the Compose network.
+    ports:
+      - '127.0.0.1:${PORT_BLOCK:-200}14:16686'
 
   # ---------------------------------------------------------------------------
   # Homepage — the dev springboard at http://localhost:20012

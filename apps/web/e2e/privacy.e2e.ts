@@ -22,6 +22,7 @@ const SETTINGS = { sessionRecording: { endpoint: '/s/' }, autocapture_opt_out: f
 /** The same, with everything on that somebody can turn on there. */
 const EVERYTHING_ON = {
   ...SETTINGS,
+  siteApps: [{ id: 1, url: '/site_app/1/e2e/' }],
   sessionRecording: {
     endpoint: '/s/',
     consoleLogRecordingEnabled: true,
@@ -381,8 +382,7 @@ test('the settings of the PostHog project cannot turn on more than the code allo
   await passTime(page);
 
   const paths = seen.requests.map((url) => new URL(url).pathname.replace(/^\/static\/.*\//, ''));
-  // logs.js loads, but nothing that it collects may leave.
-  const allowed = ['/array/phc_e2e/config', '/e/', '/s/', 'lazy-recorder.js', 'logs.js'];
+  const allowed = ['/array/phc_e2e/config', '/e/', '/s/', 'lazy-recorder.js'];
   expect(paths.filter((path) => !allowed.includes(path))).toEqual([]);
   const sent = seen.bodies.join();
   const events = [...sent.matchAll(/"event":"([^"]+)"/g)].map(([, name]) => name ?? '');
@@ -546,3 +546,25 @@ for (const failure of ['a server error', 'no answer']) {
     expect(arrived.filter((uuid) => failed.includes(uuid))).toEqual([]);
   });
 }
+
+test('the PostHog project can choose the recorder, but no other script', async ({ page }) => {
+  const settings = (script: string) => ({
+    ...SETTINGS,
+    sessionRecording: { ...SETTINGS.sessionRecording, scriptConfig: { script } },
+  });
+  const seen = await watchPostHog(page, settings('posthog-recorder'));
+  await page.goto('/');
+  await banner(page).getByRole('button', { name: 'Accept' }).click();
+  await waitForReplay(page, seen.bodies);
+  expect(seen.requests.join()).toContain('/posthog-recorder.js');
+
+  const other = await page.context().newPage();
+  const seenThere = await watchPostHog(other, settings('surveys'));
+  // PostHog keeps the last settings, so the first visit can still use the old ones.
+  for (let visit = 0; visit < 2; visit++) {
+    await other.goto('/');
+    await expect.poll(() => seenThere.bodies.join()).toContain('$pageview');
+    await other.waitForTimeout(1000);
+  }
+  expect(seenThere.requests.filter((url) => url.includes('/surveys.js'))).toEqual([]);
+});

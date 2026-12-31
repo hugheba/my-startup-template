@@ -124,6 +124,9 @@ export async function syncAnalytics(): Promise<void> {
       // Error and console messages can repeat what a visitor typed.
       capture_exceptions: false,
       enable_recording_console_log: false,
+      // The settings of the PostHog project can load other scripts; only the recorder may.
+      prepare_external_dependency_script: (script) =>
+        /\/(lazy|posthog)-recorder\.js$/.test(new URL(script.src).pathname) ? script : null,
       // These ask the visitor for text.
       disable_surveys: true,
       disable_conversations: true,

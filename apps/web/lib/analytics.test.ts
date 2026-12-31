@@ -304,6 +304,18 @@ describe('what may leave the browser', () => {
     }
   });
 
+  it('loads the recorder of PostHog and no other script', async () => {
+    const { prepare_external_dependency_script } = await settings();
+    const prepare = (src: string) => {
+      const script = Object.assign(document.createElement('script'), { src });
+      return prepare_external_dependency_script?.(script) === script;
+    };
+    expect(prepare('https://posthog.test/static/1.2.3/lazy-recorder.js')).toBe(true);
+    expect(prepare('https://posthog.test/static/posthog-recorder.js?v=1.2.3')).toBe(true);
+    expect(prepare('https://posthog.test/static/1.2.3/logs.js')).toBe(false);
+    expect(prepare('https://posthog.test/static/toolbar.js?v=/lazy-recorder.js')).toBe(false);
+  });
+
   it('drops every console log', async () => {
     const { logs } = await settings();
     if (typeof logs?.beforeSend !== 'function') throw new Error('logs.beforeSend is not set');

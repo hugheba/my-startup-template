@@ -7,7 +7,7 @@ import importPlugin from 'eslint-plugin-import';
 
 import { resolve } from './typescript-resolver.js';
 
-/* The structure of a Next.js app, as errors. AGENTS.md, "Structure of apps/web", has the rules
+/* The structure of a Next.js app, as errors. docs/app-structure.md has the rules
  * for people. Each message says how to correct the problem, because an agent reads it. */
 
 const SOURCE = '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';

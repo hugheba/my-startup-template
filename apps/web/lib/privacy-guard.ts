@@ -32,6 +32,6 @@ export function assertPolicyIsFinished(env: Env): void {
   if (found.length === 0) return;
   throw new Error(
     `The privacy policy still has ${found.length} placeholder(s), so this production build stops.\n` +
-      `${found.join('\n')}\nSee "Privacy" in AGENTS.md.`,
+      `${found.join('\n')}\nSee docs/privacy.md.`,
   );
 }

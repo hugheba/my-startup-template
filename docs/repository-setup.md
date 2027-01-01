@@ -84,7 +84,7 @@ Deploy credentials, if you use them, are **environment** secrets rather than rep
 | `Secret scan (gitleaks)`                | `security.yml`     |
 | `Build devcontainer image`              | `devcontainer.yml` |
 
-`Lint + Typecheck + Build + Test` keeps its old name, because a rename would block every pull request. Of the tests it runs only those of the rename script, so **without the three test checks a pull request with failing tests can merge**.
+`Lint + Typecheck + Build + Test` keeps its old name, because a rename would block every pull request. Of the tests it runs only those of the tools in `scripts/`, so **without the three test checks a pull request with failing tests can merge**.
 
 Deliberately **not** required: `Dependency Security Scan`, `CodeQL Analysis`, `OWASP ZAP Baseline Scan`. Those are advisory by design — [ADR-0011](ADRs/0011-advisory-versus-blocking-security-jobs.md) explains why a scanner whose finding count moves with an upstream feed makes a bad merge gate.
 
@@ -105,6 +105,6 @@ If you started public and are going private (or the reverse): **Settings → Gen
 There is no script for this — that is what makes it a document. But the observable end state is:
 
 - **Insights → Dependency graph → Dependabot** lists four ecosystems, each with a recent check and no error.
-- A PR shows eight required checks and cannot merge until they pass.
+- A PR shows nine required checks and cannot merge until they pass.
 - Pushing a commit containing a plausible AWS key is rejected by the remote, not just by your hook.
 - **Security** tab lists Dependabot alerts and CodeQL results.

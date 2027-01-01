@@ -1,6 +1,6 @@
 # Copy the test checks to another project
 
-The setup gives a project three commands, three CI checks and coverage limits. The rules are in [`AGENTS.md`, "Testing"](../AGENTS.md#testing).
+The setup gives a project three commands, three CI checks and coverage limits. The rules are in [Testing](testing.md).
 
 ## Copy these files
 
@@ -13,7 +13,7 @@ The setup gives a project three commands, three CI checks and coverage limits. T
 | `package.json`, `apps/web/package.json`                | Copy the `test:*` scripts, and `@vitest/coverage-v8` at the exact version of `vitest` |
 | `.github/workflows/ci.yml`                             | Copy the last three jobs. Change the package manager and the browser install          |
 | `.github/pull_request_template.md`                     | Copy "Tests in this pull request"                                                     |
-| `AGENTS.md`                                            | Copy the first part of "Testing"                                                      |
+| `AGENTS.md`                                            | Copy "Tests". Copy the first part of [Testing](testing.md) to your documents          |
 
 Then:
 

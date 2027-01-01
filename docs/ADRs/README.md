@@ -2,7 +2,7 @@
 
 Why this repo is shaped the way it is.
 
-[`AGENTS.md`](../../AGENTS.md) is the operating manual — what to run, what to pin, where things live. It answers _how_. These records answer _why_, including the alternatives that were rejected and what each choice costs. When the two disagree, AGENTS.md is right about the current state and the ADR is right about the reasoning; fix whichever has drifted.
+[`AGENTS.md`](../../AGENTS.md) and the documents that it links are the operating manual — what to run, what to pin, where things live. They answer _how_. These records answer _why_, including the alternatives that were rejected and what each choice costs. When the two disagree, the manual is right about the current state and the ADR is right about the reasoning; fix whichever has drifted.
 
 ## Format
 
@@ -37,6 +37,7 @@ Records are **immutable once accepted**. A decision that changes gets a new reco
 | [0021](0021-one-host-port-block-per-project.md)        | One host port block per project                                | Accepted                   |
 | [0023](0023-three-test-levels-and-coverage-limits.md)  | Three test levels, and coverage limits that only go up         | Accepted — amends **0016** |
 | [0024](0024-app-structure-rules-and-generators.md)     | Structure of the app, as lint rules and generators             | Accepted                   |
+| [0025](0025-one-verify-command-short-agents-md.md)     | One verify command, a stop hook and a short `AGENTS.md`        | Accepted — amends **0015** |
 
 ## Adding a record
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import type { PlopTypes } from '@turbo/gen';
 
-/* `pnpm gen <feature|component|route> --args …`. AGENTS.md, "Structure of apps/web", has the
+/* `pnpm gen <feature|component|route> --args …`. docs/app-structure.md has the
  * commands. `pnpm verify:generators` proves that the templates still pass every check. */
 
 const WEB = 'apps/web';

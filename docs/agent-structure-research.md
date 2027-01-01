@@ -41,6 +41,41 @@ Checked in the source code and by running them on 2026-12-30:
 - **`import/no-restricted-paths` passes in silence** when it cannot find the imported file, for example behind the `@/` alias. It needs a resolver. It also does not see `import(name)` with a variable, or the type form `import('…').Name`.
 - **Next.js handles `server-only` itself**, and the package is optional ([documentation][server]). Vitest does not know it, so `vitest.config.ts` has an alias.
 
+## Our measurement: before and after
+
+On 2026-12-30, one agent built the same small feature three times on `main` before these changes (commit `9e08c35`) and three times on the new structure (commit `8fb0d04`, with ADR-0024 and ADR-0025).
+
+- **The feature:** a tip calculator. One page, a form with two fields, a server action that checks the input, and the tests that the repository requires.
+- **The same for each run:** the prompt, Claude Opus 5.6 with medium effort, Claude Code 2.1.358, only the settings of the project, no MCP servers, and a new copy of the repository.
+- **"Not cached"** is new input plus input that is written to the cache. A turn is one step of the agent.
+
+| Run       | Input, not cached | Input, cached | Output | Time    | Turns | All checks pass |
+| --------- | ----------------- | ------------- | ------ | ------- | ----- | --------------- |
+| Before, 1 | 93,533            | 920,051       | 14,522 | 6.2 min | 20    | Yes             |
+| Before, 2 | 94,934            | 703,265       | 15,980 | 6.5 min | 25    | Yes             |
+| Before, 3 | 98,119            | 709,179       | 16,513 | 5.9 min | 22    | Yes             |
+| After, 1  | 93,252            | 936,125       | 17,803 | 9.0 min | 20    | Yes             |
+| After, 2  | 85,953            | 700,752       | 14,051 | 9.3 min | 17    | Yes             |
+| After, 3  | 88,765            | 557,979       | 13,758 | 5.9 min | 18    | Yes             |
+
+| Average           | Before  | After   | Difference |
+| ----------------- | ------- | ------- | ---------- |
+| Input, not cached | 95,529  | 89,323  | -6%        |
+| Input, cached     | 777,498 | 731,619 | -6%        |
+| Output            | 15,672  | 15,204  | -3%        |
+| Time              | 6.2 min | 8.1 min | +30%       |
+| Turns             | 22.3    | 18.3    | -18%       |
+
+**What it shows:**
+
+- **The saving in tokens is small, and three runs on each side cannot prove it.** The runs of one side differ from each other by as much as the two sides do.
+- **It took more time.** Each "after" agent also ran `pnpm verify:generators`, which was not necessary. `AGENTS.md` now says that more clearly. The computer was also busy with a backup, so do not trust the times.
+- **The code went to the same place each time.** All three "after" agents used the generators, and put the code in `features/tip-calculator/`. "Before", the agents put it beside the page, and two of them put a part in `lib/`.
+- **The generator makes too much for a feature without data.** All three agents deleted the query and the panel.
+- **The stop hook found nothing to correct**, because each agent had run the checks itself.
+
+This is one small feature in a small repository. A saving can be larger or smaller for other work.
+
 ## Recommendations
 
 | Recommendation                                                          | State                      |
@@ -49,14 +84,14 @@ Checked in the source code and by running them on 2026-12-30:
 | Each lint message says how to correct the problem                       | Done, ADR-0024             |
 | Generators for the standard parts, and a CI check for the templates     | Done, ADR-0024             |
 | Keep the tests as the final proof. A rule sees imports, not behaviour   | Done, ADR-0023             |
-| One command that runs all checks and shows only the errors              | Next pull request          |
-| Run that command from a stop hook, so that it does not depend on memory | Next pull request          |
-| Make AGENTS.md short: a map, and only rules that no tool can enforce    | Next pull request          |
+| One command that runs all checks and shows only the errors              | Done, ADR-0025             |
+| Run that command from a stop hook, so that it does not depend on memory | Done, ADR-0025             |
+| Make AGENTS.md short: a map, and only rules that no tool can enforce    | Done, ADR-0025             |
 | Put a rule that must hold in a check, not in a skill                    | Use this for each new rule |
 
 ## Limits
 
-- **We found no independent measurement of what generators save.** Stripe, Anthropic and Nx say that they save tokens or help, without numbers. We did not measure it here.
+- **We found no independent measurement of what generators save.** Stripe, Anthropic and Nx say that they save tokens or help, without numbers. Our own measurement is small, and it measures all the changes together, not the generators alone.
 - Most sources are companies that write about their own work, and some of them sell the tool. Only the arXiv paper is a study with a method. It is about Python code, and it is a preprint.
 - Spotify and Stripe are large companies. This template is one small app.
 - We opened every source on the date above. No source failed to open.
@@ -73,6 +108,7 @@ Checked in the source code and by running them on 2026-12-30:
 | Date       | What was done                                                                                                                                                              |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-30 | First search. All 14 sources opened and read. Added to the first notes: the Vercel result with an instruction, and the behaviour of `turbo gen`, Plop and the import rule. |
+| 2026-12-30 | Measured one small feature, three runs before and three after. Approximately 6% fewer tokens, more time, and no proof with so few runs. No new search.                     |
 
 [stripe]: https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2
 [skills]: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices

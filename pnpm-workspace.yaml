@@ -63,3 +63,6 @@ allowBuilds:
   lefthook: false
   # A dependency of posthog-js. Its postinstall only prints a request for donations.
   core-js: false
+  # A dependency of @turbo/gen. Its postinstall only makes the command start faster. The binary
+  # comes from a per-platform optionalDependency, like lefthook's.
+  esbuild: false

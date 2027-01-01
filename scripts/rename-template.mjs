@@ -5,7 +5,7 @@
  * Walks the repo (excluding lockfiles, build artifacts, git, docs/superpowers)
  * and rewrites every `my-startup-template` and `@my-startup-template/*` reference
  * to a user-chosen name, and every host port to the project's own PORT_BLOCK
- * (AGENTS.md, "Host ports"). Then re-runs `pnpm install` so workspace links
+ * (docs/dev-container-services.md). Then re-runs `pnpm install` so workspace links
  * resolve under the new scope.
  *
  * Usage:

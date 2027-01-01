@@ -11,7 +11,7 @@
 - **Coverage limits are in [`apps/web/vitest.config.ts`](../apps/web/vitest.config.ts):** 80% for all files together, and 90% for each line of `CRITICAL`, in lines, statements, branches and functions. Only unit tests count. A source file without a test counts as 0%.
 - **Code for payment, sign-in, permissions or personal data goes in `CRITICAL`**, in the pull request that adds it.
 - **Limits only go up. Only the owner approves a new entry in `coverage.exclude`.** Below a limit, write a test that checks behaviour. Never lower the limit, exclude the file or add an ignore comment.
-- **The first code in another workspace brings its own tests and limits.** Today `apps/web` and the ESLint rules in `packages/config/eslint` have them. Coverage does not see the other workspaces, nor the tools in `scripts/` and `turbo/`. `pnpm test:scripts` tests the rename script with Node's own test runner.
+- **The first code in another workspace brings its own tests and limits.** Today `apps/web` and the ESLint rules in `packages/config/eslint` have them. Coverage does not see the other workspaces, nor the tools in `scripts/` and `turbo/`. `pnpm test:scripts` tests the rename script, `pnpm verify` and its hook with Node's own test runner.
 - To run one file: `pnpm -F web exec vitest run lib/utils`. With coverage, a part of the tests is always below the limits.
 - To use this setup in another project: [`docs/test-checks.md`](test-checks.md). Why it is like this: [ADR-0023](ADRs/0023-three-test-levels-and-coverage-limits.md).
 

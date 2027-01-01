@@ -1,0 +1,46 @@
+# The local Supabase stack. It needs no Supabase account.
+# All keys: https://supabase.com/docs/guides/local-development/cli/config
+#
+# These are ports inside the dev container. .devcontainer/docker-compose.yml
+# publishes only the two that a person opens: Studio and the mail inbox.
+
+# Names the containers and volumes.
+project_id = "my-startup-template"
+
+[api]
+port = 54321
+# Hosted projects do not expose a new table to the API. The local default does,
+# which hides a missing `grant` until production.
+auto_expose_new_tables = false
+
+[db]
+port = 54322
+shadow_port = 54320
+# Must be the major version of the hosted project.
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+enabled = true
+port = 54323
+
+[local_smtp]
+enabled = true
+port = 54324
+
+[storage.buckets.attachments]
+public = false
+file_size_limit = "5MiB"
+
+# Off to save memory and downloads. Turn one on when the project needs it.
+[realtime]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

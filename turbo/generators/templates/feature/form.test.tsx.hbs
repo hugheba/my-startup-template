@@ -19,7 +19,10 @@ it('sends the text to the server action and shows the answer', async () => {
   await send('hello');
 
   expect(vi.mocked(submit{{pascal}}).mock.lastCall?.[1].get('text')).toBe('hello');
-  expect(await screen.findByText('It works')).toHaveRole('status');
+  const answer = await screen.findByText('It works');
+  expect(answer).toHaveRole('status');
+  // The answer repeats the typed text, and a session recording must not show it.
+  expect(answer).toHaveClass('ph-no-capture');
 });
 
 it('shows the error from the server', async () => {

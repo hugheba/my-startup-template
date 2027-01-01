@@ -99,6 +99,8 @@ const COMMANDS = [
   ['component', '--args', 'generated-list', 'g1'],
   ['route', '--args', 'g1', 'g1'],
   ['route', '--args', 'generated/long-page', LONG],
+  // Almost the same path: each page has its own browser test.
+  ['route', '--args', 'generated-long-page', 'g1'],
 ];
 const generate = () => {
   for (const command of COMMANDS) {
@@ -109,10 +111,19 @@ const generate = () => {
 };
 
 const first = generate();
-assert.equal(Object.keys(first).length, 32, Object.keys(first).join('\n'));
+assert.equal(Object.keys(first).length, 35, Object.keys(first).join('\n'));
 for (const file of Object.keys(first)) rmSync(join(copy, file));
 assert.deepEqual(generate(), first, 'The second run gave different files.');
 console.log('pass  each generator, two times with the same result');
+
+const browserTests = execFileSync('pnpm', ['-F', 'web', 'exec', 'playwright', 'test', '--list'], {
+  cwd: copy,
+  encoding: 'utf8',
+});
+for (const route of ['g1', 'generated/long-page', 'generated-long-page']) {
+  assert.ok(browserTests.includes(` ${route}.e2e.ts:`), `${route}.e2e.ts\n${browserTests}`);
+}
+console.log('pass  Playwright finds the test of each page, also in a folder');
 
 // Pages that people wrote: the generated page cannot have the same address.
 const OTHER_PAGES = [

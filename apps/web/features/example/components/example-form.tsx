@@ -24,7 +24,10 @@ export function ExampleForm() {
       <Button type="submit" disabled={pending}>
         Send
       </Button>
-      <p role="status">{state.error ?? state.message}</p>
+      {/* The answer repeats the typed text, so session recordings leave it out. */}
+      <p role="status" className="ph-no-capture">
+        {state.error ?? state.message}
+      </p>
     </form>
   );
 }

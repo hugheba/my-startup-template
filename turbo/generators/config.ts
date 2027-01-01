@@ -164,7 +164,7 @@ export default function generator(plop: PlopTypes.NodePlopAPI): void {
         [
           ['route/page.tsx', `app/${route}/page.tsx`],
           ['route/page.test.tsx', `app/${route}/page.test.tsx`],
-          ['route/route.e2e.ts', `e2e/${route.replaceAll('/', '-')}.e2e.ts`],
+          ['route/route.e2e.ts', `e2e/${route}.e2e.ts`],
         ],
         { pascal: pascal(feature), title: title(route.split('/').at(-1) ?? route) },
       );

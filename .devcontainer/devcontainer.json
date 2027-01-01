@@ -121,7 +121,7 @@
   // Only standard devcontainer.json fields are used. Extra keys here would work
   // at runtime but leave a permanent schema warning in this file, so the
   // generator derives everything else from docker-compose.yml.
-  "forwardPorts": [3000, "db:5432", "adminer:8080", "homepage:8081"],
+  "forwardPorts": [3000, "db:5432", "adminer:8080", "mailpit:8025", "homepage:8081"],
   "portsAttributes": {
     "3000": { "label": "Next.js dev server", "protocol": "http", "onAutoForward": "notify" },
     // `silent` for the sidecars: they come up with the container on every
@@ -131,6 +131,11 @@
     "db:5432": { "label": "PostgreSQL", "onAutoForward": "silent" },
     "adminer:8080": {
       "label": "Adminer (database UI)",
+      "protocol": "http",
+      "onAutoForward": "silent"
+    },
+    "mailpit:8025": {
+      "label": "Mailpit (test inbox, needs the mailpit profile)",
       "protocol": "http",
       "onAutoForward": "silent"
     },

@@ -17,6 +17,10 @@
         href: http://localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}11
         siteMonitor: http://adminer:8080
         description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}11 — port 8080, container `adminer`
+    - Mailpit (test inbox, needs the mailpit profile):
+        href: http://localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}13
+        siteMonitor: http://mailpit:8025
+        description: localhost:{{HOMEPAGE_VAR_PORT_BLOCK}}13 — port 8025, container `mailpit`
 
 # Hand-authored groups, appended verbatim by scripts/generate-dashboard.mjs.
 # The generator owns only the `Services` group above, so nothing here is ever
@@ -29,3 +33,5 @@
         description: postgresql://postgres:postgres@db:5432/postgres
     - Adminer login:
         description: server `db` · user `postgres` · password `postgres`
+    - Mailpit SMTP:
+        description: '`mailpit:1025` · no user, password or TLS · off unless COMPOSE_PROFILES has `mailpit`'

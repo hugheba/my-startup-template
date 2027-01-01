@@ -5,7 +5,8 @@
 **`pnpm verify` runs the fast checks of CI**, up to four at the same time. It prints one line after a pass, and the full output of each check that fails. It takes approximately 10 seconds, and 30 seconds after a change in `apps/web`.
 
 - **The list of checks is [`ci.yml`](../.github/workflows/ci.yml).** The command reads each `run` line there, so the two cannot become different. Write a new fast check there as one `pnpm` or `node` command. A step that it cannot run, or that has `env`, `if`, `shell` or `working-directory`, gives an error, and `pnpm test:scripts` finds that in CI.
-- **A check that hangs** stops after 4 minutes and counts as a failure.
+- **A check that hangs** stops after 4 minutes and counts as a failure. The processes that it started stop too. In the Stop hook, all checks together have a limit of 9 minutes.
+- **If files change while the checks run,** the command fails and asks you to run it again.
 - **On Windows,** use it in the dev container. Outside it, Windows cannot start `pnpm` without a shell.
 - **It installs nothing.** If the dependencies are missing or old, or if the Node version is wrong, it says so.
 

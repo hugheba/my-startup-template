@@ -34,6 +34,7 @@ export const NOT_HERE = {
 /** The commands of a workflow file, without the ones in `notHere`. */
 export function readChecks(workflow, notHere = NOT_HERE) {
   const steps = [];
+  let isRun = false;
   for (const line of workflow.split('\n')) {
     // This is not a YAML parser, so other forms of a step must not disappear without an error.
     if (/^\s*(- )?(\{.*\brun["']?:|["']run["']:|defaults:)/.test(line)) {
@@ -44,11 +45,17 @@ export function readChecks(workflow, notHere = NOT_HERE) {
     const [, indent, dash, key, value] = /^(\s*)(- )?([\w-]+):\s*(.*)$/.exec(line) ?? [];
     if (dash) steps.push({ column: indent.length + 2 });
     const step = steps.at(-1);
+    // A command can start, or continue, on the lines below `run:`.
+    if (isRun && line.search(/\S/) > step.column) {
+      step.run = `${step.run} ${line.trim()}`.trim();
+      continue;
+    }
     // Only the keys of the step itself, not the ones inside `with:` or of the next job.
     if (step && key && indent.length + (dash?.length ?? 0) === step.column) step[key] = value;
+    if (line.trim()) isRun = step !== undefined && key === 'run' && step.run === value;
   }
   const found = [];
-  for (const step of steps.filter(({ run }) => run)) {
+  for (const step of steps.filter((entry) => 'run' in entry)) {
     const command = /^[|>]/.test(step.run) ? (step.name ?? '') : step.run;
     found.push(command);
     const setting = ['working-directory', 'env', 'shell', 'if'].find((key) => key in step);
@@ -130,11 +137,14 @@ export function notReady() {
   }
 }
 
-function run(command, timeout) {
+/** Runs one command. `running` holds a function that stops it, for as long as it runs. */
+function run(command, timeout, running) {
   return new Promise((done) => {
     const [program, ...args] = command.split(' ');
     const child = spawn(program, args, {
       cwd: root,
+      // Its own process group, so that a stop also reaches the processes that the check started.
+      detached: true,
       env: {
         ...process.env,
         CI: '1',
@@ -146,22 +156,48 @@ function run(command, timeout) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';
-    const timer = setTimeout(() => {
-      child.kill();
-      // A process that the check started can keep these open, and then `close` does not come.
+    let reason;
+    let hasExited = false;
+    let force;
+    const signalGroup = (signal) => {
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        // No process of the group is left.
+      }
+    };
+    const finish = (ok) => {
+      clearTimeout(timer);
+      running.delete(stop);
+      // A process that left the group can keep these open, and then `close` does not come.
       child.stdout.destroy();
       child.stderr.destroy();
-      child.unref();
-      const seconds = Math.round(timeout / 1000);
-      done({ command, ok: false, output: `${output}\nverify: stopped after ${seconds} s.` });
-    }, timeout);
+      const text = stripVTControlCharacters(output).trim();
+      done({ command, ok, output: reason ? `${text}\nverify: ${reason}` : text });
+    };
+    const stop = (why) => {
+      if (reason) return;
+      reason = why;
+      // After the exit, the system can give the number of the group to a different program.
+      if (hasExited) return finish(false);
+      signalGroup('SIGTERM');
+      force = setTimeout(() => signalGroup('SIGKILL'), 2000);
+    };
+    running.add(stop);
+    const timer = setTimeout(() => stop(`stopped after ${Math.round(timeout / 1000)} s.`), timeout);
     child.stdout.on('data', (data) => (output += data));
     child.stderr.on('data', (data) => (output += data));
-    child.on('error', (error) => done({ command, ok: false, output: String(error) }));
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      done({ command, ok: code === 0, output: stripVTControlCharacters(output).trim() });
+    child.on('error', (error) => {
+      output += String(error);
+      finish(false);
     });
+    child.on('exit', () => {
+      hasExited = true;
+      clearTimeout(force);
+      signalGroup('SIGKILL');
+      if (reason) finish(false);
+    });
+    child.on('close', (code) => finish(code === 0 && !reason));
   });
 }
 
@@ -173,9 +209,9 @@ function shorten(text, length) {
 }
 
 /** Runs every check. The text is one line after a pass, and the failures if not. `maxOutput` is the
- * number of characters for the output of all failures together. `timeout` is for each check, and it is
- * shorter than the 10 minutes after which Claude Code stops a hook without a message. */
-export async function verify({ maxOutput = Infinity, timeout = 4 * 60_000 } = {}) {
+ * number of characters for the output of all failures together. `timeout` is for each check, and
+ * `total` is for all of them together. */
+export async function verify({ maxOutput = Infinity, timeout = 4 * 60_000, total } = {}) {
   const start = Date.now();
   const problem = notReady();
   if (problem) return { ok: false, text: `verify: ${problem}` };
@@ -191,12 +227,41 @@ export async function verify({ maxOutput = Infinity, timeout = 4 * 60_000 } = {}
   const results = [];
   // Several checks start their own workers, so use only a part of the processors.
   const lanes = Math.min(4, Math.ceil(availableParallelism() / 2));
+  const running = new Set();
+  let stopped;
+  const stopAll = (reason) => {
+    stopped ??= reason;
+    for (const stop of running) stop(reason);
+  };
+  const deadline =
+    total &&
+    setTimeout(
+      () => stopAll(`stopped: all checks together have a limit of ${Math.round(total / 1000)} s.`),
+      total,
+    );
+  // Ctrl+C in the terminal does not reach the process groups of the checks.
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  let signal;
+  const onSignal = (name) => {
+    signal = name;
+    stopAll(`stopped by ${name}.`);
+  };
+  for (const name of signals) process.on(name, onSignal);
   await Promise.all(
     Array.from({ length: lanes }, async () => {
-      for (let next = waiting.shift(); next; next = waiting.shift())
-        results.push(await run(next, timeout));
+      for (let next = waiting.shift(); next; next = waiting.shift()) {
+        results.push(
+          stopped
+            ? { command: next, ok: false, output: `verify: did not start. ${stopped}` }
+            : await run(next, timeout, running),
+        );
+      }
     }),
   );
+  clearTimeout(deadline);
+  for (const name of signals) process.off(name, onSignal);
+  // Nothing is left to stop, so end in the usual way for this signal.
+  if (signal) process.kill(process.pid, signal);
 
   const seconds = Math.round((Date.now() - start) / 1000);
   const failed = results.filter(({ ok }) => !ok);
@@ -210,6 +275,13 @@ export async function verify({ maxOutput = Infinity, timeout = 4 * 60_000 } = {}
             `\nFAIL  ${command}\n${shorten(output, maxOutput / failed.length)}`,
         ),
       ].join('\n'),
+    };
+  }
+  // The checks can have read the old files, the new ones, or some of both.
+  if (filesHash() !== before) {
+    return {
+      ok: false,
+      text: 'verify: the files changed while the checks ran, so the result is not sure. Run again: pnpm verify',
     };
   }
   writeNote('pass', before);

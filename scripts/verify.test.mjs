@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 
 import { NOT_HERE, readChecks } from './verify.mjs';
 
@@ -22,6 +31,14 @@ describe('the list of checks', () => {
   it('takes a new CI step without a second entry', () => {
     const checks = readChecks(`${ci}\n      - run: pnpm verify:new\n`);
     assert.ok(checks.includes('pnpm verify:new'));
+  });
+
+  it('reads a command that is on the next line, or that continues there', () => {
+    for (const run of ['run:\n          pnpm verify:new', 'run: pnpm\n          verify:new']) {
+      const checks = readChecks(`${ci}\n      - name: New\n        ${run}\n`);
+      assert.ok(checks.includes('pnpm verify:new'), run);
+    }
+    assert.throws(() => readChecks(`${ci}\n      - run:\n`), /cannot run the step ""/);
   });
 
   it('rejects a new step that it cannot run', () => {
@@ -96,6 +113,40 @@ describe('the command and the hook', () => {
     assert.equal(status, 0);
     return stdout === '' ? undefined : JSON.parse(stdout);
   };
+  const useChecks = (...checks) =>
+    write(
+      '.github/workflows/ci.yml',
+      [...Object.keys(NOT_HERE), ...checks].map((step) => `      - run: ${step}\n`).join(''),
+    );
+  // A check that hangs, with a helper process. Both ignore a polite stop.
+  const writeHang = () => {
+    write(
+      'helper.mjs',
+      `import { writeFileSync } from 'node:fs';
+       process.on('SIGTERM', () => {});
+       writeFileSync('helper.pid', String(process.pid));
+       setInterval(() => {}, 1000);`,
+    );
+    write(
+      'hang.mjs',
+      `import { spawn } from 'node:child_process';
+       process.on('SIGTERM', () => {});
+       spawn('node', ['helper.mjs'], { stdio: 'inherit' });`,
+    );
+  };
+  const helperEnds = async () => {
+    const pid = Number(readFileSync(join(project, 'helper.pid'), 'utf8'));
+    for (let i = 0; i < 20; i++) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        return true;
+      }
+      await wait(50);
+    }
+    process.kill(pid, 'SIGKILL');
+    return false;
+  };
   const runs = () => readFileSync(join(project, 'runs.log'), 'utf8').length;
 
   // A project with one check. It fails while code.txt has "bad", and it counts its runs.
@@ -153,6 +204,59 @@ describe('the command and the hook', () => {
     assert.match(stdout, /2 of 2 checks failed/);
     assert.match(stdout, /started[^]*stopped after 2 s/);
     assert.match(stdout, /code\.txt is bad/);
+  });
+
+  it('stops the processes that a check started', async () => {
+    useChecks('node hang.mjs');
+    writeHang();
+    write(
+      'scripts/short.mjs',
+      `import { verify } from './verify.mjs';
+       console.log((await verify({ timeout: 1000 })).text);`,
+    );
+    assert.match(node('short.mjs').stdout, /stopped after 1 s/);
+    assert.ok(await helperEnds());
+  });
+
+  it('stops everything after Ctrl+C', async () => {
+    useChecks('node hang.mjs');
+    writeHang();
+    const child = spawn('node', ['scripts/verify.mjs'], { cwd: project, stdio: 'ignore' });
+    const ended = new Promise((done) => child.on('exit', (code, signal) => done(signal)));
+    for (let i = 0; i < 100 && !existsSync(join(project, 'helper.pid')); i++) await wait(50);
+    child.kill('SIGINT');
+    assert.equal(await ended, 'SIGINT');
+    assert.ok(await helperEnds());
+  });
+
+  it('has one limit for all checks together, and names the ones that did not start', () => {
+    const checks = Array.from({ length: 9 }, (_, i) => `node wait.mjs ${i}`);
+    useChecks(...checks);
+    write('wait.mjs', 'setInterval(() => {}, 1000);');
+    write(
+      'scripts/short.mjs',
+      `import { verify } from './verify.mjs';
+       console.log((await verify({ timeout: 1500, total: 1000 })).text);`,
+    );
+    const { stdout } = node('short.mjs');
+    assert.match(stdout, /9 of 9 checks failed/);
+    assert.match(stdout, /stopped: all checks together have a limit of 1 s/);
+    assert.match(stdout, /FAIL {2}node wait\.mjs 8\n.*did not start/);
+  });
+
+  it('does not save a pass when the files change during the checks', () => {
+    useChecks('node repair.mjs');
+    write(
+      'repair.mjs',
+      `import { writeFileSync } from 'node:fs'; writeFileSync('code.txt', 'good');`,
+    );
+    write('code.txt', 'bad');
+    const { status, stdout } = node('verify.mjs');
+    assert.match(stdout, /files changed while the checks ran/);
+    assert.equal(status, 1);
+    assert.equal(node('verify.mjs').status, 0);
+    write('code.txt', 'bad');
+    assert.equal(hook('Stop').decision, 'block');
   });
 
   it('names each failed check first, and keeps the end of a long output', () => {

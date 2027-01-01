@@ -6,7 +6,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 const webRoot = fileURLToPath(new URL('.', import.meta.url));
 
 /* Coverage limits, in percent. They only go up, and only the owner approves a new
- * entry in `exclude` below. See "Testing" in AGENTS.md. */
+ * entry in `exclude` below. See docs/testing.md. */
 const LIMIT = { lines: 80, statements: 80, branches: 80, functions: 80 };
 const CRITICAL_LIMIT = { lines: 90, statements: 90, branches: 90, functions: 90 };
 
@@ -63,7 +63,11 @@ export default defineConfig({
     // resolve at test time. Mirrored here by hand rather than adding
     // vite-tsconfig-paths — one alias is not worth a dependency, but it IS a
     // second place the mapping lives, so change both together.
-    alias: { '@': webRoot },
+    //
+    // `server-only` marks a file that must never reach the browser. Next.js provides
+    // the package itself, so it is not installed, and Vite cannot find it. This is
+    // the empty file that Next.js uses on the server.
+    alias: { '@': webRoot, 'server-only': 'next/dist/compiled/server-only/empty.js' },
   },
 
   test: {

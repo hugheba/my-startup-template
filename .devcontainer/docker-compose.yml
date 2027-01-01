@@ -5,10 +5,10 @@
 # version gets into the image from a single manifest. Building the Dockerfile
 # directly bypasses the manifest, so it fails fast at the Dockerfile's guard.
 #
-# See AGENTS.md, "Toolchain (mise)".
+# See docs/toolchain.md.
 #
 # HOST PORTS are `127.0.0.1:${PORT_BLOCK:-200}NN:<container port>`. PORT_BLOCK is
-# in .devcontainer/.env; what each NN means is in AGENTS.md, "Host ports".
+# in .devcontainer/.env; what each NN means is in docs/dev-container-services.md.
 
 services:
   app:

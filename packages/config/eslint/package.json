@@ -5,9 +5,14 @@
   "type": "module",
   "main": "./base.js",
   "exports": {
+    "./app-structure": "./app-structure.js",
     "./base": "./base.js",
     "./next": "./next.js",
     "./react-lib": "./react-lib.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:unit": "node --test --experimental-test-coverage --test-coverage-include=app-structure.js --test-coverage-include=typescript-resolver.js --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80"
   },
   "peerDependencies": {
     "eslint": "9.39.5"
@@ -21,6 +26,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-unused-imports": "4.4.1",
     "globals": "17.15.0",
+    "typescript": "6.0.3",
     "typescript-eslint": "8.76.0"
   }
 }

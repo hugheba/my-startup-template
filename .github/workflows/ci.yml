@@ -20,6 +20,10 @@ permissions:
 # with a readable credential sitting in the workspace it can read. Nothing here
 # performs a git operation after checkout, so nothing needs it to persist.
 
+# `pnpm verify` reads this file: it runs each `run` command below on a developer's
+# computer too, except the ones in NOT_HERE in scripts/verify.mjs. So put a new fast
+# check here as one `pnpm` or `node` command on one line, without `env`, `if` or other settings.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -119,7 +123,7 @@ jobs:
       # The dashboard's generated services.yaml is committed, so it goes stale
       # the moment someone forwards a port without regenerating — and a stale
       # dashboard is worse than none, because it is confidently wrong about
-      # where a service lives. AGENTS.md described this as gated; it was not.
+      # where a service lives. The documentation described this as gated; it was not.
       # The check existed and ran nowhere, which is the same shape as the `Test`
       # gate that once passed having executed no tests.
       #
@@ -135,13 +139,16 @@ jobs:
       - name: Dashboard in sync with forwarded ports
         run: pnpm verify:dashboard
 
-      - name: Rename script tests
+      - name: Script tests
         run: pnpm test:scripts
 
       # The Vitest and Playwright tests are not here: each kind has its own job
       # below, so that nothing runs twice.
-      - name: Lint + Typecheck + Build
-        run: pnpm turbo run lint typecheck build
+      - name: Lint + Typecheck
+        run: pnpm turbo run lint typecheck
+
+      - name: Build
+        run: pnpm turbo run build
 
       # A green `next build` does not mean the app runs. A server component
       # that reads a missing env var, a runtime-only import that resolved at
@@ -238,3 +245,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -F web exec playwright install --with-deps --only-shell chromium
       - run: pnpm test:e2e
+
+  # Makes a feature, a component and a page with each generator, in a temporary copy, and runs
+  # every check there. Without this the templates become old, because nothing else reads them.
+  # No path filter: most changes that break a template are outside turbo/generators/.
+  generator-templates:
+    name: Generator templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -F web exec playwright install --with-deps --only-shell chromium
+      - run: pnpm verify:generators

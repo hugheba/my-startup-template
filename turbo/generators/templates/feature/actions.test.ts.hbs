@@ -1,0 +1,17 @@
+import { expect, it } from 'vitest';
+
+import { submit{{pascal}} } from './actions';
+
+function form(text: string) {
+  const data = new FormData();
+  data.set('text', text);
+  return data;
+}
+
+it('answers with the text', async () => {
+  expect(await submit{{pascal}}({}, form(' hello '))).toEqual({ message: 'Received: hello' });
+});
+
+it('answers with the error and not with the text when the text is wrong', async () => {
+  expect(await submit{{pascal}}({}, form(' '))).toEqual({ error: 'Enter a text.' });
+});

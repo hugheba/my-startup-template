@@ -1,0 +1,7 @@
+import { expect, it } from 'vitest';
+
+import { get{{pascal}}Title } from './queries';
+
+it('gives the title', async () => {
+  expect(await get{{pascal}}Title()).toBe('{{title}}');
+});

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Enforces the exact-pinning directive in AGENTS.md: every dependency in every
+// Enforces the exact-pinning directive in docs/dependency-pinning.md: every dependency in every
 // workspace package.json must be an exact version — no ^, ~, >=, x-ranges, *,
 // or dist-tags. Without this gate the directive is decorative: one `pnpm add`
 // re-introduces a caret and nobody notices until a transitive bump breaks a
@@ -399,7 +399,9 @@ for (const [selector, spec] of Object.entries(overrides)) {
 }
 
 if (violations.length > 0) {
-  console.error('Dependencies must be pinned to an exact version (see AGENTS.md):\n');
+  console.error(
+    'Dependencies must be pinned to an exact version (see docs/dependency-pinning.md):\n',
+  );
   for (const v of violations) console.error('  ' + v);
   console.error(
     `\n${violations.length} loose specifier(s). For a declared dependency, use the version pnpm` +

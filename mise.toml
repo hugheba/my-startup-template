@@ -12,7 +12,7 @@
 # docker-compose.yml and is literally named `.env`), which is what feeds the
 # Dockerfile's build ARGs for the base image digest, apt pins and npm globals —
 # things mise cannot express. One manifest, two consumers, no second place for
-# a version to drift to. See AGENTS.md, "Toolchain (mise)".
+# a version to drift to. See docs/toolchain.md.
 #
 # Verified behaviour (mise 2026.7.18): `_.file` is loaded BEFORE tool-version
 # resolution, so the templates below resolve; the path is relative to this file

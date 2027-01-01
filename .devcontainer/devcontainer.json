@@ -6,7 +6,7 @@
   // pinned version — base image digest, apt packages, mise, the Claude Code CLI
   // — reaches the image from one manifest. A plain `build:` block would bypass
   // the manifest entirely and the Dockerfile's guard would fail the build.
-  // See AGENTS.md, "Toolchain (mise)".
+  // See docs/toolchain.md.
   //
   // `.github/workflows/devcontainer.yml` publishes this same image to
   // ghcr.io/<owner>/<repo>/devcontainer on pushes to main; to trade ~10 min of
@@ -108,8 +108,8 @@
   //             informational tiles — a browser link to Postgres is noise.
   //
   // THESE ARE CONTAINER PORTS, NOT HOST PORTS. On your own machine use the ports
-  // that docker-compose.yml publishes (localhost:<PORT_BLOCK>NN; see AGENTS.md,
-  // "Host ports"). This list is what makes the ports reachable in Codespaces,
+  // that docker-compose.yml publishes (localhost:<PORT_BLOCK>NN; see
+  // docs/dev-container-services.md). This list is what makes the ports reachable in Codespaces,
   // where a published port does not reach your browser. Local VS Code reads it
   // too, so it also opens a second address with the container port number, or
   // another free number when that one is busy. The devcontainer CLI ignores it.
@@ -166,7 +166,7 @@
         // Gortex's editor client. The graph itself is served to agents over
         // MCP, wired per-client rather than in .mcp.json — Copilot Chat from
         // .vscode/mcp.json, Claude Code from machine-level ~/.claude.json; see
-        // AGENTS.md, "Code intelligence (Gortex)". This surfaces the same
+        // docs/gortex.md. This surfaces the same
         // index in the editor and talks to the daemon poststart already
         // started, so it needs no separate setup and binds no port.
         //

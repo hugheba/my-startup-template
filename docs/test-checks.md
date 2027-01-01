@@ -1,19 +1,19 @@
 # Copy the test checks to another project
 
-The setup gives a project three commands, three CI checks and coverage limits. The rules are in [`AGENTS.md`, "Testing"](../AGENTS.md#testing).
+The setup gives a project three commands, three CI checks and coverage limits. The rules are in [Testing](testing.md).
 
 ## Copy these files
 
-| File                                                         | What to change                                                                        |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `apps/web/vitest.config.ts`                                  | `CRITICAL`, the `include` and `exclude` lists of `coverage`, and the `@` alias        |
-| `apps/web/vitest.setup.ts`                                   | Nothing. Leave it out if you test no components                                       |
-| `apps/web/playwright.config.ts`                              | The start command, the port and `baseURL`. The `amplifyapp.com` host is for this app  |
-| `apps/web/components/analytics-consent.integration.test.tsx` | Use it as an example: replace only the network, never your own modules                |
-| `package.json`, `apps/web/package.json`                      | Copy the `test:*` scripts, and `@vitest/coverage-v8` at the exact version of `vitest` |
-| `.github/workflows/ci.yml`                                   | Copy the last three jobs. Change the package manager and the browser install          |
-| `.github/pull_request_template.md`                           | Copy "Tests in this pull request"                                                     |
-| `AGENTS.md`                                                  | Copy the first part of "Testing"                                                      |
+| File                                                   | What to change                                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `apps/web/vitest.config.ts`                            | `CRITICAL`, the `include` and `exclude` lists of `coverage`, and the `@` alias        |
+| `apps/web/vitest.setup.ts`                             | Nothing. Leave it out if you test no components                                       |
+| `apps/web/playwright.config.ts`                        | The start command, the port and `baseURL`. The `amplifyapp.com` host is for this app  |
+| `apps/web/instrumentation-client.integration.test.tsx` | Use it as an example: replace only the network, never your own modules                |
+| `package.json`, `apps/web/package.json`                | Copy the `test:*` scripts, and `@vitest/coverage-v8` at the exact version of `vitest` |
+| `.github/workflows/ci.yml`                             | Copy the last three jobs. Change the package manager and the browser install          |
+| `.github/pull_request_template.md`                     | Copy "Tests in this pull request"                                                     |
+| `AGENTS.md`                                            | Copy "Tests". Copy the first part of [Testing](testing.md) to your documents          |
 
 Then:
 

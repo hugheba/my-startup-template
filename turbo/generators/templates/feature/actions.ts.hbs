@@ -1,0 +1,14 @@
+'use server';
+
+import { type {{pascal}}State, validate{{pascal}} } from './validation';
+
+/** Anyone can call a server action, also without our page. Check the sign-in and the permissions
+ *  here before you read or change data. */
+export async function submit{{pascal}}(
+  _previous: {{pascal}}State,
+  form: FormData,
+): Promise<{{pascal}}State> {
+  const result = validate{{pascal}}(form);
+  if ('error' in result) return result;
+  return { message: `Received: ${result.text}` };
+}

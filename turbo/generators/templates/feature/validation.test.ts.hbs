@@ -1,0 +1,27 @@
+import { expect, it } from 'vitest';
+
+import { MAX_TEXT_LENGTH, validate{{pascal}} } from './validation';
+
+function form(text?: string | File) {
+  const data = new FormData();
+  if (text !== undefined) data.set('text', text);
+  return data;
+}
+
+it('removes the spaces around the text', () => {
+  expect(validate{{pascal}}(form('  hello '))).toEqual({ text: 'hello' });
+});
+
+it('accepts the longest text and rejects one more character', () => {
+  const longest = 'a'.repeat(MAX_TEXT_LENGTH);
+  expect(validate{{pascal}}(form(longest))).toEqual({ text: longest });
+  expect(validate{{pascal}}(form(`${longest}a`))).toHaveProperty('error');
+});
+
+it.each([
+  ['no field', undefined],
+  ['only spaces', '   '],
+  ['a file in place of a text', new File(['hello'], 'hello.txt')],
+])('rejects %s', (_name, text) => {
+  expect(validate{{pascal}}(form(text))).toEqual({ error: 'Enter a text.' });
+});

@@ -24,5 +24,30 @@
       "mcp__gortex__trace",
       "mcp__gortex__workspace"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/verify-hook.mjs"]
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/verify-hook.mjs"],
+            "statusMessage": "Running pnpm verify"
+          }
+        ]
+      }
+    ]
   }
 }

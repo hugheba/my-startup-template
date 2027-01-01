@@ -1,0 +1,14 @@
+import { render, screen } from '@testing-library/react';
+import { expect, it } from 'vitest';
+
+import { {{pascal}} } from './{{name}}';
+
+it('shows its content', () => {
+  render(<{{pascal}}>The content</{{pascal}}>);
+  expect(screen.getByText('The content')).toHaveClass('flex');
+});
+
+it('lets the caller replace a class', () => {
+  render(<{{pascal}} className="grid">The content</{{pascal}}>);
+  expect(screen.getByText('The content')).toHaveClass('grid', { exact: true });
+});

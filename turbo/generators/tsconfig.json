@@ -1,0 +1,5 @@
+{
+  "extends": "../../packages/config/tsconfig/base.json",
+  "compilerOptions": { "noEmit": true, "incremental": false, "types": ["node"] },
+  "include": ["config.ts"]
+}

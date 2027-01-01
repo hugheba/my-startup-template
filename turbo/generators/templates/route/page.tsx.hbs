@@ -1,0 +1,14 @@
+import type { Metadata } from 'next';
+
+import { {{pascal}}Panel } from '@/features/{{feature}}/components/{{feature}}-panel';
+
+export const metadata: Metadata = { title: '{{title}}' };
+
+export default function Page() {
+  return (
+    <main className="mx-auto flex max-w-lg flex-col gap-6 p-6">
+      <h1 className="text-2xl font-semibold">{{title}}</h1>
+      <{{pascal}}Panel />
+    </main>
+  );
+}

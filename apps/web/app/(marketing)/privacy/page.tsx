@@ -8,7 +8,7 @@ import { POLICY_VERSION } from '@/lib/privacy-policy';
  * POLICY_VERSION in the same pull request.
  *
  * Text in double square brackets is a placeholder. A production build stops
- * while one is left: see lib/privacy-guard.ts and "Privacy" in AGENTS.md. */
+ * while one is left: see lib/privacy-guard.ts and docs/privacy.md. */
 
 export const metadata: Metadata = {
   title: 'Privacy policy',

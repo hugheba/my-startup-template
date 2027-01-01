@@ -4,7 +4,7 @@
 # literally named `.env`) and passes each entry through
 # `build.args: { NAME: ${NAME} }`, which is what reaches the ARGs below. There
 # is deliberately no version literal anywhere in this Dockerfile — one manifest,
-# no second place to drift. See AGENTS.md, "Toolchain (mise)".
+# no second place to drift. See docs/toolchain.md.
 #
 # Building this Dockerfile directly with `docker build` and no --build-arg
 # FAILS rather than silently producing an image with unpinned or missing

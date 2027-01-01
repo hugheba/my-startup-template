@@ -1,0 +1,13 @@
+import { render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+
+import { {{pascal}}Panel } from './{{name}}-panel';
+
+vi.mock('../queries', () => ({ get{{pascal}}Title: async () => 'A title from the query' }));
+
+it('shows the data of the query and the form', async () => {
+  render(await {{pascal}}Panel());
+
+  expect(screen.getByRole('heading')).toHaveTextContent('A title from the query');
+  expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+});

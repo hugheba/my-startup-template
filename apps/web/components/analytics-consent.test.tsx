@@ -2,9 +2,9 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { AnalyticsBanner, AnalyticsSwitch } from './analytics-consent';
-
 import type { AnalyticsState } from '@/lib/analytics';
+
+import { AnalyticsBanner, AnalyticsSwitch } from './analytics-consent';
 
 /** Stands in for lib/analytics.ts. The integration test uses the real one. */
 const analytics = vi.hoisted(() => ({

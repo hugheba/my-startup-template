@@ -58,7 +58,7 @@ It will walk you through the brainstorm → PRD → architecture phases.
 | Linting         | ESLint 9 flat config                                           |
 | Formatting      | Prettier 3                                                     |
 | Git hooks       | lefthook + commitlint (conventional commits)                   |
-| Tests           | Vitest + Playwright (`apps/web` only — see Testing)            |
+| Tests           | Vitest + Playwright (see Testing)                              |
 | Python          | Python 3.14 + UV (in `scripts/`)                               |
 
 ## Monorepo conventions
@@ -67,6 +67,34 @@ It will walk you through the brainstorm → PRD → architecture phases.
 - Inter-workspace deps use the `workspace:*` protocol
 - Shared configs live in `packages/config/` (`eslint`, `tsconfig`, `tailwind`, `prettier`)
 - Apps consume shared configs by extending them — never duplicate config
+- **Code moves to `packages/` only when a second app needs it.** Until then `packages/ui` and `packages/types` stay empty
+
+## Structure of apps/web
+
+There is no `src` folder here; the rules and the generators also accept one. **Make new code with a generator**, then change it. Each one writes the tests too, and the result passes every check:
+
+```bash
+pnpm gen feature --args order-history               # features/order-history/
+pnpm gen component --args order-list order-history  # a component in that feature
+pnpm gen component --args badge ui                  # components/ui/badge.tsx
+pnpm gen route --args account/orders order-history  # app/account/orders/page.tsx, shows the feature
+```
+
+| Folder             | What it holds                                                                        | May import               |
+| ------------------ | ------------------------------------------------------------------------------------ | ------------------------ |
+| `app/`             | Only the files that Next.js names (pages, layouts, routes) and their tests           | features and shared code |
+| `features/<name>/` | Components, `actions.ts`, `queries.ts`, `validation.ts` and the tests of one feature | shared code              |
+| `components/ui/`   | Basic components, for example a button. shadcn/ui writes here                        | shared code              |
+| `components/`      | Parts of the whole site, for example the footer and the analytics banner             | shared code              |
+| `lib/`             | Code that is not part of one feature                                                 | shared code              |
+
+- **Two features need the same code?** Move it to `lib/` or `components/`, or use both features in one page. A feature never imports another feature.
+- **File and folder names use kebab-case**, except names that Next.js requires, such as `[orderId]`.
+- **`queries.ts` starts with `import 'server-only'`, and `actions.ts` with `'use server'`.** Anyone can call a server action: check the input and the permissions in it.
+- **ESLint enforces the imports and the names**, and each message says how to correct the problem ([`app-structure.js`](packages/config/eslint/app-structure.js)). Correct the code. Do not disable the rule.
+- **A second app** needs its own `eslint.config.mjs`. The commit hook finds each Next.js app in `apps/`. The generators write only to `apps/web`: change `WEB` in `turbo/generators/config.ts` if you need them for the new app.
+- **`features/example/` shows the pattern.** To remove it: `rm -r apps/web/features/example apps/web/app/example apps/web/e2e/example*.e2e.ts`.
+- **After a change in `turbo/generators/`, run `pnpm verify:generators`.** Use `pnpm gen`, not `turbo gen`, which downloads the generator again. Why it is like this: [ADR-0024](docs/ADRs/0024-app-structure-rules-and-generators.md).
 
 ## Toolchain (mise)
 
@@ -292,6 +320,8 @@ pnpm test              # unit + integration tests, without coverage
 pnpm test:unit         # unit tests + coverage limits
 pnpm test:integration
 pnpm test:e2e          # builds the app, then runs the browser tests
+pnpm gen               # feature, component or route: see "Structure of apps/web"
+pnpm verify:generators # each generator in a copy, then every check (--quick: no browser)
 pnpm format            # prettier --write .
 pnpm format:check
 pnpm lint:md           # markdownlint-cli2 (config: .markdownlint-cli2.jsonc)
@@ -353,7 +383,7 @@ uv add --dev <package> # add a dev dep
 - **Coverage limits are in [`apps/web/vitest.config.ts`](apps/web/vitest.config.ts):** 80% for all files together, and 90% for each line of `CRITICAL`, in lines, statements, branches and functions. Only unit tests count. A source file without a test counts as 0%.
 - **Code for payment, sign-in, permissions or personal data goes in `CRITICAL`**, in the pull request that adds it.
 - **Limits only go up. Only the owner approves a new entry in `coverage.exclude`.** Below a limit, write a test that checks behaviour. Never lower the limit, exclude the file or add an ignore comment.
-- **The first code in another workspace brings its own tests and limits.** Today only `apps/web` has code, and coverage does not see the other workspaces, nor the tools in `scripts/`. `pnpm test:scripts` tests the rename script with Node's own test runner.
+- **The first code in another workspace brings its own tests and limits.** Today `apps/web` and the ESLint rules in `packages/config/eslint` have them. Coverage does not see the other workspaces, nor the tools in `scripts/` and `turbo/`. `pnpm test:scripts` tests the rename script with Node's own test runner.
 - To run one file: `pnpm -F web exec vitest run lib/utils`. With coverage, a part of the tests is always below the limits.
 - To use this setup in another project: [`docs/test-checks.md`](docs/test-checks.md). Why it is like this: [ADR-0023](docs/ADRs/0023-three-test-levels-and-coverage-limits.md).
 
@@ -391,7 +421,7 @@ It does not know other hosts. If you deploy somewhere else, add that host to `is
 **There is no tracker until you set `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC_POSTHOG_HOST`** ([`apps/web/.env.example`](apps/web/.env.example)). Then the site shows the banner, and the policy describes PostHog. If you will never use analytics, delete those parts of the page, because their placeholders stop a production build too.
 
 - **[`lib/analytics.ts`](apps/web/lib/analytics.ts) is the only module that may load PostHog**, and it does so only after Accept. Send your own events from that module, with no name, email, address or typed text in them. Keep such data out of page paths too: parameters are removed, paths are not.
-- **Replay hides everything in form elements, but it shows the rest of the page as the visitor sees it.** Add the class `ph-no-capture` to an element that shows personal data, for example an account page.
+- **Replay hides everything in form elements, but it shows the rest of the page as the visitor sees it.** Add the class `ph-no-capture` to an element that shows personal data or repeats what a visitor typed, for example an account page or the answer of a form.
 - **Answer yes or no in that module for every PostHog feature.** Without an answer, the settings of the PostHog project can turn some of them on, for example heatmaps. Console logs are different: the project setting wins over `false`, so `logs.beforeSend` drops each entry.
 - **`opt_out_capturing()` alone does not stop PostHog.** It still sends events that failed before and wait for a retry. The module also sets `__loaded` to `false`, which PostHog checks before each request. Run the browser test after each update of `posthog-js`.
 - **The choice is stored in the visitor's browser** with its date and `POLICY_VERSION`. Your side has no copy.
@@ -458,6 +488,8 @@ Each platform still needs a one-time console setup that no committed file can pe
 Root Directory is the load-bearing one: Vercel resolves the paths **inside** `vercel.json` relative to it. Point it at `apps/web` and `outputDirectory` becomes `apps/web/apps/web/.next` — the build itself succeeds, then fails looking for output that was never going to be there.
 
 Framework Preset needs setting by hand for the same reason: with Root Directory at the repo root there is no `package.json` with `next` beside it, so a fresh import autodetects **Other**. Leave the three commands on Auto — `vercel.json` owns them, and a console override duplicates them and drifts.
+
+The install command in `vercel.json` first deletes each `node_modules` folder. Vercel restores these folders from its build cache, and a new build on top of them fails here after approximately 10 seconds. Keep that part. A preview that Turborepo takes from its cache passes in all cases, so it does not show the fault.
 
 **Amplify** — connect the repo, set `AMPLIFY_MONOREPO_APP_ROOT=apps/web` as an env var, and map each tracking branch to its environment. `amplify.yml`'s `buildPath: '/'` already handles the root build.
 
@@ -551,8 +583,9 @@ It **replaces** CodeGraphContext and GitNexus; neither should be reintroduced.
 
 ```text
 apps/web/                Next.js 16 app
-packages/ui/             Shared component primitives
-packages/types/          Shared TS types
+turbo/generators/        Templates for `pnpm gen`
+packages/ui/             Empty: components that two apps use
+packages/types/          Empty: TS types that two apps use
 packages/config/         eslint, tsconfig, tailwind, prettier
 scripts/                 Python (UV) ad-hoc scripts + custom MCPs
 .devcontainer/           Codespaces config
@@ -567,4 +600,4 @@ docs/superpowers/        Design specs and implementation plans
 
 1. **Adding a DB:** the `supabase` MCP is defined in `.mcp.json` and rejected by `disabledMcpjsonServers` in `.claude/settings.json` — drop it from that list and set `SUPABASE_ACCESS_TOKEN` / `SUPABASE_PROJECT_REF`. Add migrations apply steps in `deploy-dev.yml` / `promote.yml` (placeholders are already commented in).
 2. **Adding another app:** create `apps/<name>/` matching the `apps/web/` shape. Add an `appRoot:` block to `amplify.yml` (the existing block has comments showing the multi-app pattern).
-3. **Adding shared code:** extract into `packages/<name>/` with its own `package.json` (`workspace:*`), an `eslint.config.mjs` extending the shared config, and a `tsconfig.json` extending the shared config.
+3. **Adding code that two apps use:** extract into `packages/<name>/` with its own `package.json` (`workspace:*`), an `eslint.config.mjs` extending the shared config, and a `tsconfig.json` extending the shared config.

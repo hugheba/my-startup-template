@@ -62,6 +62,7 @@ CI runs all checks again, and it decides.
 - **A change to a tracker, a service or a form field also changes the policy and `POLICY_VERSION`.** For a new tracker or purpose, change `CONSENT_VERSION` too.
 - Only `lib/analytics.ts` loads PostHog, and only after Accept. Put no personal data in events or page paths. Elements that show personal data or typed text have the class `ph-no-capture`.
 - **Never put a secret behind `NEXT_PUBLIC_`**: every visitor can read it. Local secrets go in `.env.local`.
+- Real data (dumps, exports, records) goes in `.private/`, which Git ignores. Seed and test data have fake values only.
 - Write each new environment variable in `apps/web/.env.example`, without its value.
 
 ### Git and releases

@@ -12,6 +12,12 @@
 | `.env.production`        | gitignored | written by `amplify.yml` at build time       |
 | Vercel/Amplify console   | external   | production + preview secrets                 |
 
+**What must stay out of Git:**
+
+- **Local secrets** go in `.env` or `.env.*`, usually `.env.local`, never in Git. `.env.example` is the only new env file that Git may track. `.devcontainer/.env` is already tracked and holds tool versions: never put a secret in it.
+- **Private data** (dumps, exports, real records) goes in `.private/` at the root of the repository. Git ignores that folder, and it ignores `*.pem`, `*.key` and `*.dump` files everywhere.
+- **Seed and test data** stay in their usual place in the repository, with fake values only.
+
 `apps/web/.env.example` is the canonical list of required env vars for the web app. The `amplify.yml` build phase writes whichever of those vars (and those in the root `.env.example`) are set in the Amplify environment to `apps/web/.env.production` at build time, so build-time env validation (zod, etc.) works and server code can read them at runtime. That file ships with the build, so [AWS advises against putting secrets in it](https://docs.aws.amazon.com/amplify/hosting/userguide/ssr-environment-variables.html): anyone who can read the deployment artifacts can read them. `build` in `turbo.json` lists `.env*` as inputs because Turborepo ignores gitignored files by default, and without it a changed value restores the old build from the cache.
 
 **To make an Amplify build fail when a variable is missing**, add the variable to `apps/web/.env.example`, then add its name to `REQUIRED_ENV` in `amplify.yml` (names separated by spaces). The build then stops if the variable is absent, empty or only spaces. The list is empty in the template because no code here needs a variable. Set the variable in the Amplify console for every branch before you merge the change.

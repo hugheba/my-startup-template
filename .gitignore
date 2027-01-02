@@ -21,6 +21,8 @@ coverage/
 # amplify.yml writes real environment values here at build time, so it must
 # never be committed. `.env.*.local` above does NOT cover it.
 .env.production
+# Any other env file, for example .env.staging. Keep this above the `!` lines.
+.env.*
 !.env.example
 # NOT a secret: the devcontainer pin manifest (base image digest, apt and tool
 # versions). It is only named `.env` because Docker Compose auto-loads a file
@@ -29,6 +31,12 @@ coverage/
 # so without this negation the manifest is silently untracked and every fresh
 # clone builds a container with no toolchain.
 !.devcontainer/.env
+
+# private data and keys — see docs/secrets-and-security.md
+.private/
+*.pem
+*.key
+*.dump
 
 # editor
 .DS_Store

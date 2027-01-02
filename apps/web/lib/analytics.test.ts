@@ -294,6 +294,69 @@ describe('what may leave the browser', () => {
     expect(mask('href', '#icon', 'use')).toBe('#icon');
   });
 
+  // `marker` is the invented personal data: no form of address may keep it.
+  it.each([
+    ['data-share', '/privacy?email=marker@example.com#marker', '/privacy'],
+    ['data-share', '/privacy#marker', '/privacy'],
+    ['data-share', '../privacy?marker', '../privacy'],
+    ['data-share', 'privacy?email=marker', 'privacy'],
+    ['data-share', '?email=marker', ''],
+    ['data-share', '//share.test/a?email=marker#marker', '//share.test/a'],
+    ['data-share', 'HTTPS://share.test/a?email=marker#marker', 'HTTPS://share.test/a'],
+    ['data-share', 'app://open?email=marker', 'app://open'],
+    ['data-share', 'mailto:a@example.com?subject=Hello marker', 'mailto:a@example.com'],
+    ['data-share', "https://share.test/it's?name=(x)'marker marker", "https://share.test/it's"],
+    ['data-share', '{"url":"/a?q=marker","n":1}', '{"url":"/a","n":1}'],
+    [
+      'title',
+      'See HTTPS://share.test/a?q=marker or /b?q=marker now',
+      'See HTTPS://share.test/a or /b now',
+    ],
+    [
+      'srcset',
+      'https://a.test/1.png?a=(marker 1x, //a.test/2.png?marker 2x',
+      'https://a.test/1.png 1x, //a.test/2.png 2x',
+    ],
+    ['srcset', '/1.png?a=marker, /2.png#marker 2x', '/1.png, /2.png 2x'],
+    [
+      'style',
+      'background: url("//a.test/a.png?n=o\'marker(marker"); color: red',
+      'background: url("//a.test/a.png"); color: red',
+    ],
+    [
+      'style',
+      'background: url(HTTPS://a.test/a.png?marker); color: red',
+      'background: url(HTTPS://a.test/a.png); color: red',
+    ],
+    [
+      '_cssText',
+      "a{background:url('/a.png?n=marker')}b{color:#fff}",
+      "a{background:url('/a.png')}b{color:#fff}",
+    ],
+    ['poster', 'a.png#marker', 'a.png'],
+  ])('removes the parameters in %s="%s"', async (name, value, expected) => {
+    const { session_recording } = await settings();
+    const element = document.createElement('p');
+    expect(session_recording?.maskAttributeFn?.(name, value, element)).toBe(expected);
+  });
+
+  it.each([
+    ['title', 'Is this right? #1'],
+    ['title', 'and/or? #1'],
+    ['title', 'Note: what? a=b'],
+    ['title', 'Use / or //? #1'],
+    ['class', 'hover:bg-[#fff] w-1/2 [&>a]:p-1'],
+    ['fill', '#fff'],
+    ['fill', 'url(#gradient)'],
+    ['style', 'color: #fff; grid-area: 1 / 2; fill: url("#gradient")'],
+    ['_cssText', 'a{color:#fff}a[href="?"]{color:#000}'],
+    ['_cssText', 'a{background:url("data:image/svg+xml,%3Csvg fill=\'%23fff\'/%3E")}b{color:#fff}'],
+  ])('keeps %s="%s"', async (name, value) => {
+    const { session_recording } = await settings();
+    const element = document.createElement('p');
+    expect(session_recording?.maskAttributeFn?.(name, value, element)).toBe(value);
+  });
+
   it('never lets PostHog try a failed request again', async () => {
     const { on_request_error } = await settings();
     // No answer at all is 0.

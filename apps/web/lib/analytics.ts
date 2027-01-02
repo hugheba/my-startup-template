@@ -170,15 +170,32 @@ function withoutUrlParameters(event: CaptureResult | null): CaptureResult | null
 }
 
 /** The same for replay, which calls this for every attribute of every element. Even `#top` in a
- *  link holds the full page address there: the recorder makes addresses absolute first. */
+ *  link holds the full page address there: the recorder makes addresses absolute first. Other
+ *  attributes, such as `data-share`, arrive as they are written. */
 function withoutAddressParameters(name: string, value: string, element?: Element): string {
   // `use` names an icon in the page by its fragment.
-  if (/(href|src|action)$/.test(name) && element?.localName !== 'use') {
+  if (ADDRESS_ATTRIBUTE.test(name) && element?.localName !== 'use') {
     return value.replace(/[?#].*$/s, '');
   }
-  // Also in srcset, style, style sheets and data attributes, so stop at a quote or a bracket.
-  return value.replace(/(https?:\/\/[^\s"'()?#]*)[?#][^\s"'()]*/g, '$1');
+  // A space ends each address here, and a quote or a bracket does not.
+  if (name.endsWith('srcset')) return value.replace(/[?#]\S*?(?=,?(?:\s|$))/g, '');
+  return (
+    WHOLE_ADDRESS.exec(value)?.[0] ??
+    value.replace(QUOTED_ADDRESS, '$1$2').replace(ADDRESS_IN_TEXT, '$1')
+  );
 }
+
+const ADDRESS_ATTRIBUTE = /(href|src|action)$|^(poster|cite|background|ping|data)$/;
+/** The value is one address: `https://…`, `//…`, `/…`, `../…`, `mailto:…` or `page?name=…`.
+ *  Matches the part to keep. Text such as "Is this right? #1" has a space first. */
+const WHOLE_ADDRESS =
+  /^\s*(?:(?:[a-z][a-z\d+.-]*:\/\/|(?:mailto|sms|tel):|\.{0,2}\/)[^\s?#]*(?=[?#]\S)|[^\s?#=&:"'(){}<>]*(?=\?[^\s=&]+=))/i;
+/** In quotes, for example in `url("…")` or JSON: the address ends at the same quote. */
+const QUOTED_ADDRESS =
+  /(["'])((?:[a-z][a-z\d+.-]*:\/\/|(?:mailto|sms|tel):|\.{0,2}\/)(?:(?!\1)[^\s?#"<>{}])*)[?#](?:\\.|(?!\1).)*/gis;
+/** In other text, for example `url(…)` in a style sheet: stop at a space, a quote or a bracket. */
+const ADDRESS_IN_TEXT =
+  /((?::\/\/|(?:^|[\s"'(,=])(?:(?:mailto|sms|tel):|\.{0,2}\/))[^\s"'()?#]*)[?#][^\s"'()]+/gi;
 
 /** Every name that PostHog stores starts with `ph_` or `__ph_`. */
 function removePostHogStorage() {

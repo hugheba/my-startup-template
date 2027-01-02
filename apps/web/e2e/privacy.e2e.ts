@@ -449,6 +449,13 @@ test('no address in a recording has a query or a fragment', async ({ page }) => 
         <iframe title="x" src="${address('https://frame.invalid/', `${when}-frame`)}"></iframe>
         <p style="background: url('${address('https://image.invalid/a.png', `${when}-style`)}')"
           data-share="${address('https://share.invalid/', `${when}-data`)}"></p>
+        <p data-share="${address('/relative-share', `${when}-relative`)}"></p>
+        <p data-share="${address('//protocol.invalid/', `${when}-protocol`)}"></p>
+        <p data-share="${address('HTTPS://upper.invalid/', `${when}-upper`)}"></p>
+        <p data-share="${address('mailto:team@example.com', `${when}-mail`)}"></p>
+        <a href="${address('mailto:team@example.com', `${when}-mail-link`)}">x</a>
+        <p style="background: url('${address('//style.invalid/a.png', `${when}-protocol-style`)}')"
+          title="Is this right? #1 ${when}"></p>
         <svg><use href="#icon-${when}"></use></svg>`,
       ] as const,
     );
@@ -496,6 +503,12 @@ test('no address in a recording has a query or a fragment', async ({ page }) => 
     'frame.invalid',
     'image.invalid',
     'share.invalid',
+    '/relative-share',
+    '//protocol.invalid/',
+    'HTTPS://upper.invalid/',
+    'mailto:team@example.com',
+    '//style.invalid/a.png',
+    'Is this right? #1 before',
     '#icon-before',
     '$pageview',
   ]) {

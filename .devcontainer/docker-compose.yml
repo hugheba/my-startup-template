@@ -53,18 +53,18 @@ services:
       # same lock either way, so losing it costs download time and nothing else.
       - gradle-cache:/home/vscode/.gradle
       # So `gh auth login` run INSIDE the container survives being recreated.
-      # Needed because the GH_TOKEN passthrough in devcontainer.json cannot work
-      # everywhere: `${localEnv:...}` reads the machine hosting the container, so
-      # in Codespaces it reads the Codespaces VM, not your laptop. Precedence is
-      # verified, not assumed — GH_TOKEN wins when set, and an EMPTY GH_TOKEN
-      # (what remoteEnv produces when the host has not exported it) does not
-      # shadow this stored login.
+      # devcontainer.json passes no GH_TOKEN. One command can get it by name:
+      # `scripts/dc.sh -e GH_TOKEN gh ...`, and there it wins over this login.
       - gh-config:/home/vscode/.config/gh
 
     # Keep the container alive: the devcontainer attaches to it rather than
     # running an app process. Without this the container exits immediately and
     # VS Code reports a container that "stopped unexpectedly".
     command: sleep infinity
+
+    # `sleep` as process 1 does not remove ended processes, and then `pnpm verify` fails: its tests
+    # wait for processes to end. This puts a small init program in front of it.
+    init: true
 
     # Published here, not left to VS Code port forwarding: the devcontainer CLI
     # does not forward ports, so this is the one route that works in both.
@@ -188,6 +188,9 @@ services:
       # Homepage replaces {{HOMEPAGE_VAR_*}} in its config files, so the tile
       # links follow PORT_BLOCK without a regeneration.
       HOMEPAGE_VAR_PORT_BLOCK: ${PORT_BLOCK:-200}
+      # The name of the link setting of a tile. scripts/dc.sh starts with a port
+      # range, so no link can be correct: it sets a name that Homepage ignores.
+      HOMEPAGE_VAR_LINK_KEY: ${DASHBOARD_LINK_KEY:-href}
       # Homepage refuses any request whose Host header it does not recognise,
       # rendering "Error: Host validation failed" instead of the dashboard. It
       # is a DNS-rebinding protection, and it is aimed at internet-exposed

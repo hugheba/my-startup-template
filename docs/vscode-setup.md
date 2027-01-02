@@ -108,11 +108,11 @@ That is not a bug to work around by persisting more; it is the reason to store a
 
 Three places state can live, and picking the wrong one is how this bites:
 
-| Where                     | Survives recreation          | Use for                          |
-| ------------------------- | ---------------------------- | -------------------------------- |
-| Your **host**             | yes — copied or forwarded in | git config, SSH keys, `GH_TOKEN` |
-| A **named volume**        | yes                          | `gh` login, caches               |
-| Container home, unvolumed | **no** — silently resets     | nothing you want to keep         |
+| Where                     | Survives recreation          | Use for                  |
+| ------------------------- | ---------------------------- | ------------------------ |
+| Your **host**             | yes — copied or forwarded in | git config, SSH keys     |
+| A **named volume**        | yes                          | `gh` login, caches       |
+| Container home, unvolumed | **no** — silently resets     | nothing you want to keep |
 
 The first row is the one that surprises people: VS Code copies your host `~/.gitconfig` into the container on creation, so it is the **host** copy that wins, and editing git config inside the container works right up until the container is next recreated.
 
@@ -146,12 +146,12 @@ Using GPG instead is fine, but understand the trade: the keyring lives in `~/.gn
 
 ### The `gh` CLI
 
-Two ways in, and they compose — use whichever suits where you are working.
+The container does not get a `GH_TOKEN` from your machine. Without one of these two ways, `gh` in the container is not logged in, also in a VS Code terminal. Git itself does not need it.
 
-**Either export a token on your machine.** [`devcontainer.json`](../.devcontainer/devcontainer.json) passes `GH_TOKEN` through, so nothing is stored in the container:
+**Either give your token to one command**, from a terminal on your machine. Nothing is stored in the container:
 
 ```bash
-export GH_TOKEN=ghp_xxx      # ~/.zshrc — PAT with scopes: repo, read:org, gist
+scripts/dc.sh -e GH_TOKEN gh pr list
 ```
 
 **Or log in inside the container.** `~/.config/gh` is on the `gh-config` named volume, so the login survives the container being recreated. The prompts, with the answers this container wants:
@@ -182,17 +182,7 @@ gh auth login --with-token < token.txt    # or pipe a PAT straight in
 
 > **Where the token lands.** gh prefers a system credential store and falls back to a plain-text `~/.config/gh/hosts.yml` when it cannot find one. A container has no keyring daemon, so it is always the file here — which is precisely what the `gh-config` volume persists. `gh auth status` prints the path it actually used, if you want to confirm.
 
-**Neither mechanism alone is enough, and the reason is easy to miss.** `${localEnv:...}` reads the environment of the machine _hosting_ the container — your laptop for a local devcontainer, but the **Codespaces VM** in a Codespace, which has no reason to carry your token. So the export covers local work only, and in-container login is the fallback that works everywhere. (Codespaces separately pre-authenticates `gh` with its own token, so usually neither is needed there.)
-
-Precedence between the two is verified rather than assumed:
-
-| `GH_TOKEN`                         | What `gh` uses   |
-| ---------------------------------- | ---------------- |
-| set to a value                     | the env token    |
-| empty — the host never exported it | the stored login |
-| unset entirely                     | the stored login |
-
-The middle row is the one that matters: `remoteEnv` always defines the variable, so on a host without it `GH_TOKEN` arrives as an empty string. `gh` ignores that in favour of the stored login, which is why turning on the passthrough cannot break an in-container `gh auth login`.
+A `GH_TOKEN` with a value wins over the stored login. (Codespaces logs `gh` in with its own token, so usually neither is necessary there.)
 
 ---
 

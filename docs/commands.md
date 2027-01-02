@@ -8,7 +8,7 @@
 - **A check that hangs** stops after 4 minutes and counts as a failure. The processes that it started stop too. In the Stop hook, all checks together have a limit of 9 minutes.
 - **If files change while the checks run,** the command fails and asks you to run it again.
 - **On Windows,** use it in the dev container. Outside it, Windows cannot start `pnpm` without a shell.
-- **It installs nothing.** If the dependencies are missing or old, it says so. If the Node version is wrong, it starts the checks with the version in `.nvmrc` that mise has. If mise does not have it, it says so.
+- **It installs nothing.** If pnpm is missing, or the dependencies are missing or old, it says so. If the Node version is wrong, it starts the checks with the version in `.nvmrc` that mise has. If mise does not have it, it says so.
 
 These checks run only in CI:
 
@@ -31,7 +31,7 @@ These checks run only in CI:
 - **A check fails:** the agent gets the output and continues. This happens one time. If the checks fail again at the next stop, the agent stops, and you see the failures. Then the hook does not run again until a file changes.
 - **The dependencies are missing or old:** the agent gets the install command, and `mise trust` for a computer where mise starts pnpm.
 - **Claude Code runs with a different Node version:** the checks use the correct version from mise. If mise does not have it, the agent gets the version number. After it runs `pnpm verify` with that version, the hook has nothing more to do.
-- **The agent cannot correct such a problem of the computer:** it hears of the same problem one time in a session. After that, only you get the message, each time that files changed.
+- **The agent cannot correct such a problem of the computer:** it hears of the same problem one time in a session. After that, only you get the message, each time that files changed. When the checks can start again, a later problem counts as new.
 - **A subagent still works:** it waits for the next stop.
 
 Other tools have no hook, so [`AGENTS.md`](../AGENTS.md#before-you-finish) tells the agent to run the command. CI stays the final check for all of them.

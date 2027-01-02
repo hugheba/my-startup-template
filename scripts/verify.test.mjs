@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,6 +90,7 @@ describe('the list of checks', () => {
 
 describe('the command and the hook', () => {
   let project;
+  let path;
   const write = (file, text) => writeFileSync(join(project, file), text);
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: project });
@@ -98,7 +100,7 @@ describe('the command and the hook', () => {
       encoding: 'utf8',
       env: {
         ...process.env,
-        PATH: join(project, 'node_modules/bin') + delimiter + process.env.PATH,
+        PATH: join(project, 'node_modules/bin') + delimiter + path,
       },
       input: JSON.stringify(input),
       timeout: 20_000,
@@ -156,6 +158,7 @@ describe('the command and the hook', () => {
   // A project with one check. It fails while code.txt has "bad", and it counts its runs.
   beforeEach(() => {
     project = mkdtempSync(join(tmpdir(), 'verify-test-'));
+    path = process.env.PATH;
     for (const folder of ['scripts', '.github/workflows', 'node_modules/.pnpm']) {
       mkdirSync(join(project, folder), { recursive: true });
     }
@@ -373,6 +376,47 @@ describe('the command and the hook', () => {
     write('code.txt', 'bad again');
     write('node_modules/.pnpm/lock.yaml', 'old');
     assert.match(hook('Stop').reason, /do not match/);
+  });
+
+  it('remembers each problem of the computer until the checks can start', () => {
+    const installed = 'node_modules/.pnpm/lock.yaml';
+    const stop = (code) => {
+      write('code.txt', code);
+      return hook('Stop');
+    };
+    rmSync(join(project, installed));
+    assert.match(stop('1').reason, /not installed/);
+    write(installed, 'old');
+    assert.match(stop('2').reason, /do not match/);
+    rmSync(join(project, installed));
+    assert.match(stop('3').systemMessage, /not installed/);
+    write(installed, 'old');
+    assert.match(stop('4').systemMessage, /do not match/);
+
+    // The checks pass outside the hook, so the hook has nothing to run. The problems are new again.
+    write(installed, 'lock');
+    assert.equal(node('verify.mjs').status, 0);
+    assert.equal(hook('Stop'), undefined);
+    write(installed, 'old');
+    assert.match(stop('5').reason, /do not match/);
+  });
+
+  it('says that pnpm is missing, one time in a session', () => {
+    mkdirSync(join(project, 'node_modules/bin'));
+    symlinkSync(process.execPath, join(project, 'node_modules/bin/node'));
+    path = '/usr/bin:/bin';
+    useChecks('pnpm --version');
+    assert.match(hook('Stop').reason, /pnpm is not in PATH[^]*If you cannot, say so/);
+    write('code.txt', 'changed');
+    assert.match(hook('Stop').systemMessage, /pnpm is not in PATH/);
+
+    // With pnpm again, a check that fails sends the agent back in each turn.
+    path = process.env.PATH;
+    useChecks('node check.mjs');
+    for (const code of ['bad', 'bad in a different way']) {
+      write('code.txt', code);
+      assert.match(hook('Stop').reason, /code\.txt is bad/);
+    }
   });
 
   it('runs the checks with the Node that mise has, when it starts with a different version', () => {

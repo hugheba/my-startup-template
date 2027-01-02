@@ -138,6 +138,9 @@ export function notReady() {
     }
     process.env.PATH = join(mise.stdout.trim(), 'bin') + delimiter + process.env.PATH;
   }
+  if (!process.env.PATH.split(delimiter).some((folder) => existsSync(join(folder, 'pnpm')))) {
+    return 'pnpm is not in PATH. Run: corepack enable';
+  }
   const install =
     'Run: pnpm install --frozen-lockfile (if mise says that mise.toml is not trusted, read that file, and then run: mise trust)';
   const installed = join(root, 'node_modules/.pnpm/lock.yaml');

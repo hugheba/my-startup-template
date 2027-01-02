@@ -22,6 +22,8 @@ if (input.hook_event_name === 'SessionStart') {
 } else if (!isHelperBusy()) {
   const hash = filesHash();
   const problem = notReady() ?? '';
+  // All problems that the agent heard of. When the checks can start again, each one counts as new.
+  if (!problem) writeNote(`${session}-told`, '');
   // The files and the reason why the checks cannot start, so a repaired installation counts as new.
   const state = `${hash} ${problem}`;
   const isKnown =
@@ -29,9 +31,9 @@ if (input.hook_event_name === 'SessionStart') {
   if (!isKnown) {
     // After `stop_hook_active`, the agent already continued because of this hook. A second block
     // could go on without end.
-    const mayStop =
-      input.stop_hook_active || (problem !== '' && readNote(`${session}-problem`) === problem);
-    writeNote(`${session}-problem`, problem);
+    const told = readNote(`${session}-told`) ?? '';
+    const mayStop = input.stop_hook_active || (problem !== '' && told.includes(problem));
+    if (problem) writeNote(`${session}-told`, `${told}${problem}\n`);
     const { ok, text } = await verify({ maxOutput: MAX_OUTPUT, total: TOTAL });
     if (!ok) console.log(JSON.stringify(mayStop ? tellPerson(text) : sendBack(text, problem)));
     // A person sees this failure now, so a question after it does not start the checks again.

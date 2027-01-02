@@ -9,6 +9,8 @@ The template is wired for both **Vercel** and **AWS Amplify Hosting**. Deploymen
 | `deploy/stage` | stage       | manual via `Promote` GitHub Action (target=stage) |
 | `deploy/prod`  | prod        | manual via `Promote` GitHub Action (target=prod)  |
 
+To run `Promote`, select the `target` and type the same name (`stage` or `prod`) in `confirm`. If the two are not the same, the run stops before it changes a branch, so one wrong selection cannot start a release.
+
 `vercel.json` and `amplify.yml` are both committed, and both build from the **repo root** — pnpm's `workspace:*` resolution has to walk every workspace, so neither builds from `apps/web`.
 
 Each platform still needs a one-time console setup that no committed file can perform, because these settings have no in-repo equivalent:

@@ -50,7 +50,7 @@ This job runs on every PR **and on every push to `main`** — it is the only one
 
 ## 5. Deployment environments
 
-**Without them:** `deploy-dev.yml` and `promote.yml` still run, with no reviewer gate — a promotion to prod applies the moment someone dispatches it.
+**Without them:** `deploy-dev.yml` and `promote.yml` still run, with no reviewer gate — a promotion to prod applies as soon as someone dispatches it with `prod` typed in `confirm`.
 
 **Settings → Environments.** Three, matching the tracking branches in [ADR-0013](ADRs/0013-tracking-branch-deployments.md):
 

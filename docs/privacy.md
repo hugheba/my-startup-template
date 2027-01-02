@@ -29,7 +29,7 @@ It does not know other hosts. If you deploy somewhere else, add that host to `is
 - **`opt_out_capturing()` alone does not stop PostHog.** It still sends events that failed before and wait for a retry. The module also sets `__loaded` to `false`, which PostHog checks before each request. `on_request_error` stops the new tries, so a failed request loses its events. Run the browser test after each update of `posthog-js`.
 - **The choice is stored in the visitor's browser** with its date and `POLICY_VERSION`. Your side has no copy.
 - **When you add a tracker or a purpose, set `CONSENT_VERSION` to the new `POLICY_VERSION`.** Each visitor is then asked again. Leave it alone for other policy changes.
-- **Another tracker** needs the same treatment in the same module: load after Accept, stop and delete on withdrawal, and a check in the browser test.
+- **Another tracker** needs the same treatment in the same module: load after Accept, stop and delete on withdrawal, and a check in the browser test. Permit its host in the [security headers](security-headers.md#when-you-add-a-service) too.
 - **[`e2e/privacy.e2e.ts`](../apps/web/e2e/privacy.e2e.ts) proves this in CI** in a real browser, against a stub. To run it: `pnpm -F web exec playwright install --with-deps --only-shell chromium` once, then `pnpm test:e2e`.
 
 ## What a project adds

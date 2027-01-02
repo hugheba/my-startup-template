@@ -79,6 +79,7 @@ CI runs all checks again, and it decides.
 | Tests, coverage, a test setup in another workspace          | [docs/testing.md](docs/testing.md)                                                                                                       |
 | `/privacy`, analytics, accounts, a form with personal data  | [docs/privacy.md](docs/privacy.md)                                                                                                       |
 | Environment variables, secret scans, security jobs, updates | [docs/secrets-and-security.md](docs/secrets-and-security.md)                                                                             |
+| A service or script of another host, a response header      | [docs/security-headers.md](docs/security-headers.md)                                                                                     |
 | A dependency, an image, a GitHub Action                     | [docs/dependency-pinning.md](docs/dependency-pinning.md)                                                                                 |
 | Node, Python or another tool; Python scripts                | [docs/toolchain.md](docs/toolchain.md)                                                                                                   |
 | A port, the dashboard, PostgreSQL                           | [docs/dev-container-services.md](docs/dev-container-services.md)                                                                         |

@@ -94,7 +94,9 @@ services:
     environment:
       # Homepage replaces {{HOMEPAGE_VAR_*}} in its config files, so the tile
       # links follow PORT_BLOCK without a regeneration.
-      HOMEPAGE_VAR_PORT_BLOCK: ${PORT_BLOCK}
+      # Your own machine has no PORT_BLOCK, so Compose stops there. That is good: the `ports` in this
+      # file are open to the network, and only the dev container has a firewall in front of them.
+      HOMEPAGE_VAR_PORT_BLOCK: ${PORT_BLOCK:?run this only in the dev container}
       # Homepage refuses any request whose Host header it does not recognise,
       # rendering "Error: Host validation failed" instead of the dashboard. It
       # is a DNS-rebinding protection, and it is aimed at internet-exposed

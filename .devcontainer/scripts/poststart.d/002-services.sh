@@ -11,13 +11,18 @@ COMPOSE=(docker compose -f "$REPO_ROOT/.devcontainer/docker-compose.yml")
 # the gateway may open a connection: your machine comes from there, through the published ports.
 # INPUT is for a dev server in this container, DOCKER-USER for the services.
 firewall() { # apply or check
-  local gateway device chain rule
+  local gateway device tool chain from rule
   read -r gateway device < <(ip -4 route show default | awk '{ print $3, $5; exit }')
   [ -n "${device:-}" ] || return 1
-  for chain in INPUT DOCKER-USER; do
-    rule=("$chain" -i "$device" ! -s "$gateway" -m conntrack --ctstate NEW -j DROP)
-    sudo iptables -C "${rule[@]}" 2>/dev/null && continue
-    [ "$1" = apply ] && sudo iptables -I "${rule[@]}" || return 1
+  for tool in iptables ip6tables; do
+    from=(! -s "$gateway")
+    # The published ports are on 127.0.0.1, so nothing comes from your machine with IPv6.
+    [ "$tool" = iptables ] || from=()
+    for chain in INPUT DOCKER-USER; do
+      rule=("$chain" -i "$device" "${from[@]}" -m conntrack --ctstate NEW -j DROP)
+      sudo "$tool" -C "${rule[@]}" 2>/dev/null && continue
+      [ "$1" = apply ] && sudo "$tool" -I "${rule[@]}" || return 1
+    done
   done
 }
 

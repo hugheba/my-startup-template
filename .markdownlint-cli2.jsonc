@@ -56,5 +56,8 @@
 
     // Untracked local agent scratch state.
     ".remember/**",
+
+    // Private data: never in Git, so its format does not matter.
+    "**/.private/**",
   ],
 }

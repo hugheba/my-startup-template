@@ -59,7 +59,7 @@ pnpm lint:md:fix
 pnpm verify:vscode     # diffs .vscode/ vs .devcontainer/ extension lists
 pnpm verify:deps       # fails on any non-exact dependency specifier
 pnpm verify:mise       # fails if mise.lock drifts from .devcontainer/.env
-pnpm test:scripts      # tests for the rename script, pnpm verify and its hook
+pnpm test:scripts      # tests for the rename script, pnpm verify and its hook, dc.sh and the Git hooks
 pnpm bmad:init         # install BMAD non-interactively (--yes, preset modules)
 pnpm bmad:init:interactive  # same installer, but prompts for tools and modules
 ```
@@ -76,6 +76,6 @@ pnpm -F @my-startup-template/ui typecheck
 - **TypeScript:** strict mode, no `any` without justification, no unchecked array access.
 - **ESLint** auto-fixes on save (VS Code) and on staged files (lefthook pre-commit).
 - **Prettier** formats on save and on staged files.
-- **Git hooks** live in [`lefthook.yml`](../lefthook.yml) — one file for both the hook definitions and the checks they run. `pnpm install` installs them via the `prepare` script. Jobs there run sequentially on purpose; see the comment at the top of the file before adding `parallel: true`.
+- **Git hooks** live in [`lefthook.yml`](../lefthook.yml) — one file for both the hook definitions and the checks they run. `pnpm install` installs them via the `prepare` script. [Git hooks](dev-container-commands.md#git-hooks) says where they run, and when a commit stops. Jobs there run sequentially on purpose; see the comment at the top of the file before adding `parallel: true`.
 - **Commits** must follow conventional-commit format (`feat(scope):`, `fix(scope):`, `chore:`, `docs:`, `ci:`, `build:`). Enforced by commitlint on `commit-msg`.
 - **VS Code extensions** are kept in lockstep between `.vscode/extensions.json` (recommendations) and `.devcontainer/devcontainer.json` (auto-installed in Codespaces). `pnpm verify:vscode` enforces this in CI. The prompts a fresh clone sees on first launch — and which of them silently degrade the toolchain if dismissed — are in [`docs/vscode-setup.md`](vscode-setup.md).

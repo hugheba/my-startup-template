@@ -12,6 +12,11 @@
 # so deleted files are already excluded and no job is handed a path that no
 # longer exists.
 
+# The hooks start Lefthook with this file. After an install in the dev container, node_modules has
+# programs for Linux, and then a commit on your machine runs the jobs in the container.
+# Do not set LEFTHOOK_BIN: it wins over this line. See docs/dev-container-commands.md.
+lefthook: scripts/lefthook.sh
+
 pre-commit:
   jobs:
     - name: eslint

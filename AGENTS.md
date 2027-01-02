@@ -13,6 +13,7 @@ pnpm gen component --args order-list order-history  # a component in that featur
 pnpm gen component --args badge ui                  # components/ui/badge.tsx
 pnpm gen route --args account/orders order-history  # a page that shows the feature
 pnpm dev               # the app, on port 3000 in the container
+scripts/dc.sh <command>  # run it in the dev container: docs/dev-container-commands.md
 pnpm format            # correct the format; also pnpm lint:fix and pnpm lint:md:fix
 pnpm test:e2e          # build the app, then the browser tests
 pnpm -F web exec vitest run lib/utils   # one test file, without coverage

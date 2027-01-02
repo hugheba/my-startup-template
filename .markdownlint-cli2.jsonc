@@ -50,6 +50,7 @@
     "_bmad/**",
     "_bmad-output/**",
     "docs/bmad-output/**",
+    "**/skills/{bmad,bmod-}*/**",
 
     // Vendored skill docs, not authored here.
     "docs/superpowers/**",

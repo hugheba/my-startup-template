@@ -74,27 +74,27 @@ git commit -m "chore: rename project to <your-name>"
 pnpm bmad:init
 ```
 
-This runs BMAD's [headless install](https://docs.bmad-method.org/how-to/install-bmad/#headless-ci-installs) with the template's chosen defaults:
+This runs BMAD's [headless install](https://docs.bmad-method.org/start/install-bmad/) with the template's chosen defaults:
 
-- 🧠 **IDE:** Claude Code (writes agents into `.claude/agents/`)
-- 🧩 **Modules:** `bmm` (BMad Method — PM/Architect/Dev/QA/SM agents), `bmb` (BMad Builder), `cis` (Creative Intelligence Suite), `tea` (Test Architect)
-- 📁 **Output:** `docs/bmad-output/` (PRDs, architecture docs, stories — alongside `docs/superpowers/`)
+- 🧠 **IDE:** Claude Code (writes skills into `.claude/skills/`, and their versions into `skills-lock.json`)
+- 🧩 **Modules:** `method` (BMad Method: analyst, PM, product owner, UX, architect and developer agents), `toolsmith` (makes and tests your own skills), `creative` (creative direction for talks, stories and decks), `tea` (Test Architect)
+- 📁 **Output:** `docs/bmad-output/` (PRDs, architecture docs, stories — alongside `docs/superpowers/`). Set in `_bmad/custom/config.toml`
 
-Want a different IDE or module set? Run `pnpm bmad:init:interactive` instead.
+Want a different IDE or module set? Run `pnpm bmad:init:interactive` instead, in a normal terminal. It does not start inside a coding agent, and it installs the newest modules, not the pinned ones.
 
-> ⌨️ **Just hit Enter on any prompts.** BMAD's installer asks a few questions even with `--yes` passed (module-specific config, optional add-ons, etc.). The square-bracketed `[default]` shown next to each is the right answer — pressing Enter accepts it. The template's defaults are tuned for the standard flow.
-
-If GitHub rate-limits the install: `GITHUB_TOKEN=ghp_xxx pnpm bmad:init`.
-
-### 5. 💬 Start with `/bmad-help`
+### 5. 💬 Start with `/bmad setup`
 
 Open the AI chat panel in your IDE (Claude Code in the bottom panel, or GitHub Copilot Chat in the sidebar) and type:
 
 ```text
-/bmad-help
+/bmad setup
 ```
 
-> 💡 If `/bmad-help` isn't recognized, try `@bmad-orchestrator what should I do first?` — BMAD's PM agent will walk you through the **brainstorm → PRD → architecture → dev → deploy** flow from scratch.
+It asks a few questions, and the defaults are correct for this template. It needs `uv`, which `mise install` gives you. Then commit the new files in `.claude/skills/` and `_bmad/`, and `skills-lock.json`.
+
+Next, ask `/bmad what should I do first?`. BMAD will walk you through the **brainstorm → PRD → architecture → dev → deploy** flow from scratch.
+
+> 💡 If `/bmad` isn't recognized, restart your coding agent so that it finds the new skills.
 
 🎉 That's it. Your stack is ready. BMAD takes over from here.
 

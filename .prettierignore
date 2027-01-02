@@ -18,6 +18,8 @@ scripts/.pytest_cache
 _bmad
 _bmad-output
 docs/bmad-output
+**/skills/bmad*
+**/skills/bmod-*
 
 # Rewritten by Next.js on every build — formatting it means it shows as
 # modified after each `next build`.

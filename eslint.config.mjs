@@ -24,6 +24,8 @@ const apps = globSync('apps/*/package.json', { cwd: import.meta.dirname })
   .map(dirname);
 
 export default [
+  // Written by `pnpm bmad:init`, not by us. Prettier and markdownlint skip these files too.
+  { ignores: ['**/skills/{bmad,bmod-}*/**'] },
   ...reactLibConfig,
   ...apps.flatMap((app) => [
     {

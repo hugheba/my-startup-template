@@ -1,0 +1,6 @@
+# Settings for the whole team. They win over _bmad/config.toml, which `/bmad setup` writes.
+[core]
+output_folder = "{project-root}/docs/bmad-output"
+
+[modules.tea]
+test_artifacts = "{project-root}/docs/bmad-output/test-artifacts"

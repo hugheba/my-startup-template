@@ -104,6 +104,12 @@ describe('the Git hooks', () => {
   it('start with lefthook.sh', () => {
     const settings = readFileSync(join(import.meta.dirname, '../lefthook.yml'), 'utf8');
     assert.match(settings, /^lefthook: scripts\/lefthook\.sh$/m);
+    assert.match(settings, /^assert_lefthook_installed: true$/m);
+  });
+
+  it('do not print the secret that they find', () => {
+    const settings = readFileSync(join(import.meta.dirname, '../lefthook.yml'), 'utf8');
+    assert.match(settings, /^ +run: .*gitleaks git .*--redact --no-color$/m);
   });
 
   it('use the installed Lefthook when it works', () => {

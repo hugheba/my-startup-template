@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const git = (...args) =>
@@ -32,9 +32,17 @@ const copy = realpathSync(mkdtempSync(join(tmpdir(), 'verify-generators-')));
 process.on('exit', () => rmSync(copy, { recursive: true, force: true }));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
 
+// Where mise starts pnpm, it refuses the mise.toml of a new folder. This trusts only the copy, and
+// only for the commands below: https://mise.jdx.dev/configuration/settings.html#trusted_config_paths
+process.env.MISE_TRUSTED_CONFIG_PATHS = [copy, process.env.MISE_TRUSTED_CONFIG_PATHS]
+  .filter(Boolean)
+  .join(delimiter);
+
 // Also new files that are not in git yet, but not a file that was deleted.
 for (const file of git('ls-files', '-z', '--cached', '--others', '--exclude-standard')) {
-  if (existsSync(join(root, file))) cpSync(join(root, file), join(copy, file));
+  if (!existsSync(join(root, file))) continue;
+  // A link to a folder needs `recursive`, and `verbatimSymlinks` keeps it a link inside the copy.
+  cpSync(join(root, file), join(copy, file), { recursive: true, verbatimSymlinks: true });
 }
 
 /** Runs the commands at the same time. Shows the output of each one that fails, and stops. */
@@ -208,13 +216,17 @@ rmSync(inCopy('src'), { recursive: true });
 assert.deepEqual(newFiles(), first);
 console.log('pass  the generators use src/ when the app has it');
 
+// CI permits a warning in code that people wrote, so this one must not stop the script.
+writeFileSync(inCopy('features/g1/warning.ts'), '// eslint-disable-next-line no-var\nexport {};\n');
 await run(
   'format:check',
-  '-r lint --max-warnings 0',
+  '-r lint',
   '-r typecheck',
-  'exec eslint --max-warnings 0 turbo',
+  // But the generators and the code that they make must not give a warning.
+  `exec eslint --max-warnings 0 turbo ${Object.keys(first).join(' ')}`,
   'exec tsc -p turbo/generators',
 );
+rmSync(inCopy('features/g1/warning.ts'));
 await run('test:unit');
 await run('test:integration');
 if (!process.argv.includes('--quick')) {

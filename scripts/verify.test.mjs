@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -96,6 +96,10 @@ describe('the command and the hook', () => {
     const { status, stdout, stderr } = spawnSync('node', [`scripts/${file}`], {
       cwd: project,
       encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: join(project, 'node_modules/bin') + delimiter + process.env.PATH,
+      },
       input: JSON.stringify(input),
       timeout: 20_000,
     });
@@ -310,7 +314,7 @@ describe('the command and the hook', () => {
 
     const second = hook('Stop', { stop_hook_active: true });
     assert.equal(second.decision, undefined);
-    assert.match(second.systemMessage, /still fail[^]*code\.txt is bad/);
+    assert.match(second.systemMessage, /did not pass[^]*code\.txt is bad/);
 
     write('code.txt', 'good again');
     assert.equal(hook('Stop', { stop_hook_active: true }), undefined);
@@ -341,10 +345,50 @@ describe('the command and the hook', () => {
   it('says what to do when the dependencies are missing or old', () => {
     write('code.txt', 'changed');
     write('node_modules/.pnpm/lock.yaml', 'old');
-    assert.match(hook('Stop').reason, /do not match pnpm-lock\.yaml\. Run: pnpm install/);
+    assert.match(
+      hook('Stop').reason,
+      /do not match pnpm-lock\.yaml\. Run: pnpm install.* mise trust/,
+    );
     rmSync(join(project, 'node_modules'), { recursive: true });
-    assert.match(hook('Stop').reason, /are not installed\. Run: pnpm install/);
+    assert.match(hook('Stop').reason, /are not installed\. Run: pnpm install.* mise trust/);
     assert.equal(runs(), 0);
+  });
+
+  it('sends the agent back one time in a session for a problem of the computer', () => {
+    write('code.txt', 'bad');
+    write('node_modules/.pnpm/lock.yaml', 'old');
+    assert.match(hook('Stop').reason, /do not match[^]*If you cannot, say so/);
+    hook('Stop', { stop_hook_active: true });
+
+    // A later turn with other files: only the person gets a message.
+    write('code.txt', 'bad in a different way');
+    const later = hook('Stop');
+    assert.equal(later.decision, undefined);
+    assert.match(later.systemMessage, /did not pass[^]*do not match/);
+    assert.equal(hook('Stop'), undefined);
+
+    // After a repair, a fault in the code sends the agent back, and the same problem counts as new.
+    write('node_modules/.pnpm/lock.yaml', 'lock');
+    assert.match(hook('Stop').reason, /code\.txt is bad/);
+    write('code.txt', 'bad again');
+    write('node_modules/.pnpm/lock.yaml', 'old');
+    assert.match(hook('Stop').reason, /do not match/);
+  });
+
+  it('runs the checks with the Node that mise has, when it starts with a different version', () => {
+    write('.nvmrc', '1.2.3');
+    for (const folder of ['bin', 'pinned/bin']) {
+      mkdirSync(join(project, 'node_modules', folder), { recursive: true });
+    }
+    const program = (file, line) =>
+      writeFileSync(join(project, 'node_modules', file), `#!/bin/sh\n${line}\n`, { mode: 0o755 });
+    program('bin/mise', `[ "$*" = "where node@1.2.3" ] && echo "${project}/node_modules/pinned"`);
+    program('pinned/bin/node', `echo pinned; exec "${process.execPath}" "$@"`);
+    write('code.txt', 'bad');
+    assert.match(hook('Stop').reason, /FAIL {2}node check\.mjs\npinned\n[^]*code\.txt is bad/);
+    write('code.txt', 'good again');
+    assert.equal(hook('Stop'), undefined);
+    assert.equal(runs(), 2);
   });
 
   it('says that the Node version is wrong', () => {

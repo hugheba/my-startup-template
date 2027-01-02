@@ -3,7 +3,7 @@
  *
  * The list of checks is .github/workflows/ci.yml itself. Each command there runs here too, unless
  * NOT_HERE names it, so a new CI step needs no second entry. See docs/commands.md. */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 export const root = join(import.meta.dirname, '..');
@@ -122,14 +122,24 @@ export function writeNote(name, text) {
   writeFileSync(noteFile(name), text);
 }
 
-/** Why the checks cannot start, and what to do, or undefined. */
+/** Why the checks cannot start, and what to do, or undefined. It can put the pinned Node in PATH. */
 export function notReady() {
   // A hook starts with the Node of Claude Code, which can be a different one than in the terminal.
   const pinned = readFileSync(join(root, '.nvmrc'), 'utf8').trim();
   if (process.versions.node.split('.')[0] !== pinned.split('.')[0]) {
-    return `This is Node ${process.versions.node}, and the project needs ${pinned}. Put that version first in PATH (docs/toolchain.md), then run: pnpm verify`;
+    // Nobody can change the Node of a hook that runs, but the checks can start with the one of mise.
+    // Not in the project folder: there, mise stops if nobody trusted mise.toml.
+    const mise = spawnSync('mise', ['where', `node@${pinned}`], {
+      cwd: tmpdir(),
+      encoding: 'utf8',
+    });
+    if (mise.status !== 0) {
+      return `This is Node ${process.versions.node}, and the project needs ${pinned}. Put that version first in PATH (docs/toolchain.md), then run: pnpm verify`;
+    }
+    process.env.PATH = join(mise.stdout.trim(), 'bin') + delimiter + process.env.PATH;
   }
-  const install = 'Run: pnpm install --frozen-lockfile';
+  const install =
+    'Run: pnpm install --frozen-lockfile (if mise says that mise.toml is not trusted, read that file, and then run: mise trust)';
   const installed = join(root, 'node_modules/.pnpm/lock.yaml');
   if (!existsSync(installed)) return `Dependencies are not installed. ${install}`;
   if (readFileSync(installed, 'utf8') !== readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8')) {

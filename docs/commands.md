@@ -60,7 +60,7 @@ pnpm verify:vscode     # diffs .vscode/ vs .devcontainer/ extension lists
 pnpm verify:deps       # fails on any non-exact dependency specifier
 pnpm verify:mise       # fails if mise.lock drifts from .devcontainer/.env
 pnpm test:scripts      # tests for the rename script, pnpm verify and its hook
-pnpm bmad:init         # install BMAD non-interactively (--yes, preset modules)
+pnpm bmad:init         # install BMAD 7 without questions, then run /bmad setup in your agent
 pnpm bmad:init:interactive  # same installer, but prompts for tools and modules
 ```
 

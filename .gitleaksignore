@@ -1,0 +1,4 @@
+# Not a secret: a sample token, cut off after its header, in a document of the BMAD module `tea`
+# v5.0.0. `pnpm bmad:init` writes this file. The second path is for more than one coding agent.
+.claude/skills/bmod-tea/knowledge/api-testing-patterns.md:generic-api-key:693
+.agents/skills/bmod-tea/knowledge/api-testing-patterns.md:generic-api-key:693

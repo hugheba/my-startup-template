@@ -8,27 +8,23 @@ Run, once, from the repo root:
 pnpm bmad:init
 ```
 
-This runs BMAD's [headless install](https://docs.bmad-method.org/how-to/install-bmad/#headless-ci-installs) with the template's chosen defaults:
+This runs BMAD's [headless install](https://docs.bmad-method.org/start/install-bmad/) with the template's chosen defaults:
 
-- **Tools:** `claude-code` (writes agents into `.claude/agents/`)
-- **Modules:** `bmm` (BMad Method — PM, Architect, Dev, QA, SM agents), `bmb` (BMad Builder), `cis` (Creative Intelligence Suite), `tea` (Test Architect)
-- **Output:** `docs/bmad-output/` (PRDs, architecture docs, stories, etc. — alongside `docs/superpowers/`)
+- **Tools:** `claude-code` (writes skills into `.claude/skills/`, and their versions into `skills-lock.json`)
+- **Modules:** `method` (BMad Method: analyst, PM, product owner, UX, architect and developer agents), `toolsmith` (makes and tests your own skills), `creative` (creative direction for talks, stories and decks), `tea` (Test Architect)
+- **Output:** `docs/bmad-output/` (PRDs, architecture docs, stories, etc. — alongside `docs/superpowers/`). Set in `_bmad/custom/config.toml`
 
-If GitHub rate-limits the install, export a personal access token first:
+`package.json` pins the installer and each module to a release. To update, change the versions there together.
 
-```bash
-GITHUB_TOKEN=ghp_xxx pnpm bmad:init
-```
-
-Need a different IDE or module set? Run the interactive installer:
+Need a different IDE or module set? Run the interactive installer in a normal terminal. It does not start inside a coding agent, and it installs the newest modules, not the pinned ones:
 
 ```bash
 pnpm bmad:init:interactive
 ```
 
-After install, ask the BMAD orchestrator:
+After the install, run `/bmad setup` in your coding agent. It needs `uv`, asks a few questions and writes `_bmad/`. The defaults are correct for this template. Then commit the new files in `.claude/skills/` and `_bmad/`, and `skills-lock.json`, and ask:
 
-> `@bmad-orchestrator what should I do first?`
+> `/bmad what should I do first?`
 
 It will walk you through the brainstorm → PRD → architecture phases.
 

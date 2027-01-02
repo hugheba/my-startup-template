@@ -36,6 +36,7 @@ CI runs all checks again, and it decides.
 - `app/` has only the files that Next.js names, and their tests. The code of one feature is in `features/<name>/`, basic components are in `components/ui/`, and parts of the whole site are in `components/`. Other shared code is in `lib/`.
 - **Two features need the same code?** Move it to `lib/` or `components/`, or use both features in one page.
 - **Code moves to `packages/` only when a second app needs it.**
+- **Before you change Next.js code, read its documentation in `node_modules/next/dist/docs/`.** It is for the installed version, and your training data can be older.
 - **Anyone can call a server action.** Check the input and the permissions in it.
 - `queries.ts` starts with `import 'server-only'`, and `actions.ts` with `'use server'`.
 - No `any` without a reason. Handle the missing value when you read from an array.

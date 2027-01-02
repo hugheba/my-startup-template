@@ -105,10 +105,11 @@ This is one small feature in a small repository. A saving can be larger or small
 
 ## Log
 
-| Date       | What was done                                                                                                                                                              |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-30 | First search. All 14 sources opened and read. Added to the first notes: the Vercel result with an instruction, and the behaviour of `turbo gen`, Plop and the import rule. |
-| 2026-12-30 | Measured one small feature, three runs before and three after. Approximately 6% fewer tokens, more time, and no proof with so few runs. No new search.                     |
+| Date       | What was done                                                                                                                                                                                                                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-30 | First search. All 14 sources opened and read. Added to the first notes: the Vercel result with an instruction, and the behaviour of `turbo gen`, Plop and the import rule.                                                                                                                                                                     |
+| 2026-12-30 | Measured one small feature, three runs before and three after. Approximately 6% fewer tokens, more time, and no proof with so few runs. No new search.                                                                                                                                                                                         |
+| 2027-01-01 | `CLAUDE.md` now has only the import `@AGENTS.md`. With the old text, a new session without tools (Claude Code 2.1.358, Haiku, one run) did not have the rules. With the import, it had them ([memory documentation][memory]). `AGENTS.md` now points to the documentation in the `next` package ([Next.js guide][next-agents]). No new search. |
 
 [stripe]: https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2
 [skills]: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
@@ -123,4 +124,6 @@ This is one small feature in a small repository. A saving can be larger or small
 [bulletproof]: https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md
 [shopify]: https://shopify.engineering/a-packwerk-retrospective
 [turbo]: https://turborepo.dev/docs/guides/generating-code
+[memory]: https://code.claude.com/docs/en/memory
+[next-agents]: https://nextjs.org/docs/app/guides/ai-agents
 [server]: https://nextjs.org/docs/app/getting-started/server-and-client-components

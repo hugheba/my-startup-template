@@ -6,6 +6,6 @@
 # to runbooks, anything with no health check to speak of.
 - Reference:
     - Database connection:
-        description: postgresql://postgres:postgres@db:5432/postgres
+        description: postgresql://postgres:postgres@localhost:5432/postgres
     - Adminer login:
         description: server `db` · user `postgres` · password `postgres`

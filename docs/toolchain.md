@@ -1,11 +1,12 @@
 # Toolchain (mise)
 
-**Every pinned version lives in [`.devcontainer/.env`](../.devcontainer/.env)** — base image digest, apt packages, the mise installer, every mise-managed tool, and the npm-global Claude Code CLI. There are no version literals in `mise.toml`, the Dockerfile, or `docker-compose.yml`.
+**Every pinned version lives in [`.devcontainer/.env`](../.devcontainer/.env)** — apt packages, the mise installer, every mise-managed tool, and the npm-global Claude Code CLI. There are no version literals in `mise.toml` or `docker-compose.yml`. The base image is the one exception: its digest is in the first `FROM` of the Dockerfile, because Docker needs it before it can read a file.
 
-That one file has **two consumers**:
+That one file has **three consumers**:
 
-1. **Docker Compose** auto-loads it (same directory, that exact filename) and passes each entry to the Dockerfile's build ARGs — which is why the dev container is built through `docker-compose.yml` rather than a plain `build:` block.
+1. **The Dockerfile** copies it and reads the apt packages, the mise installer and the Claude Code version from it. It needs no build arguments.
 2. **mise** loads it via `[env] _.file` and templates every `[tools]` version from it with `{{ env.X }}`.
+3. **Docker Compose**, inside the dev container, auto-loads it (same directory, that exact filename) for the images of the services.
 
 `mise.lock` pins each tool to an exact release-asset URL and SHA256 **per platform**, and records SLSA provenance where the publisher signs it. Templating costs nothing here — the lock is generated against the resolved versions. **Never delete it** — mise only maintains a lockfile that already exists, and without it builds silently downgrade to "resolve whatever is latest".
 

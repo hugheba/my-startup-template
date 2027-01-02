@@ -30,7 +30,7 @@
 // `portsAttributes` accepts a fixed schema (label, protocol, onAutoForward,
 // requireLocalPort, elevateIfNeeded). Inventing extra keys there would work at
 // runtime but put a permanent warning squiggle in devcontainer.json, so
-// everything else this script needs is derived from docker-compose.yml instead.
+// the name of the service behind a port is derived from docker-compose.yml instead.
 //
 //   label      -> the tile's name. Required; a tile with no name is worse than
 //                 no tile, so a forwarded port without one is an error.
@@ -50,10 +50,9 @@ const BOOKMARKS = '.devcontainer/homepage/bookmarks.yaml';
 // the port is a detail that can move, the service is the identity.
 const SELF_SERVICE = 'homepage';
 
-// Compose service name for the workspace container — the host for any entry
-// written as a bare port number, i.e. a dev server running inside the workspace
-// itself rather than in a sidecar.
-const WORKSPACE_SERVICE = 'app';
+// How the Homepage container reaches a dev server, which runs in the dev container itself: the
+// `extra_hosts` entry in docker-compose.yml.
+const WORKSPACE_HOST = 'host.docker.internal';
 
 // Line-based rather than a regex over the whole file. The comment-stripping
 // pattern used elsewhere in this repo backtracks super-linearly on long inputs,
@@ -135,96 +134,74 @@ if (forwarded.length === 0) {
   );
 }
 
-// --- reading a forwardPorts entry ------------------------------------------
-// Two forms, per the devcontainer spec: a bare number is a port in the PRIMARY
-// container, and "service:port" is a port in a sibling Compose service. The
-// distinction is the whole reason this function exists — a sidecar written as a
-// bare number is forwarded from the primary container, where nothing listens,
-// and nothing anywhere reports it.
-function parseEntry(entry) {
-  if (typeof entry === 'number') {
-    return { key: String(entry), service: WORKSPACE_SERVICE, port: entry };
-  }
-  const m = /^([A-Za-z0-9._-]+):(\d{2,5})$/.exec(String(entry));
-  if (!m) {
-    fail(
-      `forwardPorts entry ${JSON.stringify(entry)} is neither a port number nor "service:port".\n` +
-        '  Use 3000 for the workspace container, or "adminer:8080" for a sidecar.',
-    );
-  }
-  return { key: String(entry), service: m[1], port: Number(m[2]) };
-}
-
-// --- what compose actually publishes ---------------------------------------
-// Not used to GUESS which service owns a port any more — the entry says so
-// outright. This is the cross-check: it catches a `service:` that no longer
-// exists and a port that is not published, and it supplies the last two digits
-// of the host port for the link. Only the PORT_BLOCK form counts as published
-// (docs/dev-container-services.md), so a fixed or non-loopback port fails here.
-function composePublishes(text) {
-  const pubs = new Map();
+// --- which service is behind a port -----------------------------------------
+// A service publishes `'<port>:<container port>'` in the dev container. A forwarded port that no
+// service has is a dev server in the dev container itself.
+function composeServices(text) {
+  const services = new Map();
   let service = null;
   for (const line of text.split('\n')) {
     const svc = /^ {2}([A-Za-z0-9._-]+):\s*$/.exec(line);
-    if (svc) {
-      service = svc[1];
-      continue;
-    }
-    const pub = /^\s*-\s*['"]?127\.0\.0\.1:\$\{PORT_BLOCK:-\d{3}\}(\d{2}):(\d{2,5})['"]?\s*$/.exec(
-      line,
-    );
-    if (pub && service) {
-      if (!pubs.has(service)) pubs.set(service, []);
-      pubs.get(service).push([pub[1], Number(pub[2])]);
-    }
+    if (svc) service = svc[1];
+    const pub = /^\s*-\s*['"]?(\d{2,5}):(\d{2,5})['"]?\s*$/.exec(line);
+    if (pub && service) services.set(Number(pub[1]), { name: service, port: Number(pub[2]) });
   }
-  return pubs;
+  return services;
 }
 
 // Self-test, same convention as the gate scripts here: a pattern that quietly
-// stops matching would disable the cross-check rather than fail it, and a gate
-// that silently stops checking is indistinguishable from one that passes.
-const PUBLISH_CASES = [
-  // A string, so the leading zero of `00` survives.
-  ["  app:\n    ports:\n      - '127.0.0.1:${PORT_BLOCK:-200}00:3000'", [['app', [['00', 3000]]]]],
-  ['  db:\n    ports:\n      - "127.0.0.1:${PORT_BLOCK:-200}10:5432"', [['db', [['10', 5432]]]]],
-  // Not in the block form, so not published as far as this script is concerned.
-  ["  db:\n    ports:\n      - '127.0.0.1:5432:5432'", []],
-  ["  db:\n    ports:\n      - '${PORT_BLOCK:-200}10:5432'", []],
-  ['  app:\n    build:\n      context: ..', []],
+// stops matching would call each service a dev server rather than fail.
+const SERVICE_CASES = [
+  ["  db:\n    ports:\n      - '5432:5432'", [[5432, { name: 'db', port: 5432 }]]],
+  ['  web:\n    ports:\n      - "8081:3000"', [[8081, { name: 'web', port: 3000 }]]],
+  ['  db:\n    volumes:\n      - pgdata:/var/lib/postgresql/data', []],
 ];
-for (const [input, want] of PUBLISH_CASES) {
-  const got = [...composePublishes(input).entries()];
+for (const [input, want] of SERVICE_CASES) {
+  const got = [...composeServices(input).entries()];
   if (JSON.stringify(got) !== JSON.stringify(want)) {
     fail(
-      `the compose publish parser is broken.\n` +
+      `the compose ports parser is broken.\n` +
         `  input:    ${JSON.stringify(input)}\n` +
         `  expected: ${JSON.stringify(want)}\n  got:      ${JSON.stringify(got)}`,
     );
   }
 }
 
-if (!existsSync(COMPOSE)) fail(`${COMPOSE} not found — cannot cross-check service hosts.`);
-const publishes = composePublishes(readFileSync(COMPOSE, 'utf8'));
+if (!existsSync(COMPOSE)) fail(`${COMPOSE} not found — cannot name the services.`);
+const services = composeServices(readFileSync(COMPOSE, 'utf8'));
+
+// --- what the dev container publishes on your machine ----------------------
+// Only `127.0.0.1:<block>NN:<port>` counts, with the same block as the links of the dashboard
+// (docs/dev-container-services.md), so a fixed or non-loopback port fails here.
+const block = config.containerEnv?.PORT_BLOCK;
+if (!block) fail(`${DEVCONTAINER} sets no PORT_BLOCK in "containerEnv".`);
+const publishes = new Map();
+for (const entry of config.appPort ?? []) {
+  const rest = entry.startsWith(`127.0.0.1:${block}`) && entry.slice(`127.0.0.1:${block}`.length);
+  const m = /^(\d{2}):(\d{2,5})$/.exec(rest || '');
+  if (!m) fail(`"appPort" entry "${entry}" is not in the form "127.0.0.1:${block}NN:<port>".`);
+  publishes.set(Number(m[2]), m[1]); // a string, so the leading zero of `00` survives
+}
 
 // --- build the tiles -------------------------------------------------------
 const missingLabels = [];
 const tiles = [];
 
 for (const entry of forwarded) {
-  const { key, service, port } = parseEntry(entry);
-  if (service === SELF_SERVICE) continue;
+  const key = String(entry);
+  const port = Number(entry);
+  const service = services.get(port);
+  if (service?.name === SELF_SERVICE) continue;
 
-  const mapping = publishes.get(service)?.find(([, container]) => container === port);
-  if (!mapping) {
+  if (!publishes.has(port)) {
     fail(
-      `forwardPorts declares "${key}", but ${COMPOSE} does not publish it.\n` +
-        `  Add this under "ports:" of service "${service}", with two free digits for NN\n` +
+      `forwardPorts declares ${key}, but "appPort" does not publish it.\n` +
+        `  Add this to "appPort" in ${DEVCONTAINER}, with two free digits for NN\n` +
         '  (docs/dev-container-services.md):\n' +
-        `    - '127.0.0.1:\${PORT_BLOCK:-200}NN:${port}'`,
+        `    "127.0.0.1:${block}NN:${key}"`,
     );
   }
-  const hostPort = `{{HOMEPAGE_VAR_PORT_BLOCK}}${mapping[0]}`;
+  const hostPort = `{{HOMEPAGE_VAR_PORT_BLOCK}}${publishes.get(port)}`;
 
   const a = attrs[key] ?? {};
   if (!a.label) {
@@ -234,23 +211,19 @@ for (const entry of forwarded) {
 
   const browsable = a.protocol === 'http' || a.protocol === 'https';
   const scheme = a.protocol === 'https' ? 'https' : 'http';
-  const served =
-    service === WORKSPACE_SERVICE
-      ? 'process in the workspace container'
-      : `container \`${service}\``;
+  const served = service ? `service \`${service.name}\`` : 'process in the dev container';
+  const monitored = service ? `${service.name}:${service.port}` : `${WORKSPACE_HOST}:${port}`;
 
   // Two different hosts per tile, and getting them the wrong way round is the
   // easiest mistake here:
-  //   href        opened by YOUR BROWSER, outside the container network.
-  //               So it uses the published host port. Homepage fills in
-  //               {{HOMEPAGE_VAR_PORT_BLOCK}} when it reads the file. The key is
-  //               a variable too: scripts/dc.sh turns the links off with it.
-  //   siteMonitor fetched by the HOMEPAGE CONTAINER, inside that network, where
-  //               `localhost` means Homepage itself. It must use the service
-  //               name resolved above.
+  //   href        opened by YOUR BROWSER, on your machine. So it uses the
+  //               published host port. Homepage fills in
+  //               {{HOMEPAGE_VAR_PORT_BLOCK}} when it reads the file.
+  //   siteMonitor fetched by the HOMEPAGE CONTAINER, where `localhost` means
+  //               Homepage itself. It must use the name of the service.
   const link = browsable
-    ? `        '{{HOMEPAGE_VAR_LINK_KEY}}': ${scheme}://localhost:${hostPort}\n` +
-      `        siteMonitor: ${scheme}://${service}:${port}\n`
+    ? `        href: ${scheme}://localhost:${hostPort}\n` +
+      `        siteMonitor: ${scheme}://${monitored}\n`
     : '';
 
   tiles.push(
@@ -263,8 +236,7 @@ if (missingLabels.length > 0) {
     `forwarded port(s) ${missingLabels.join(', ')} have no label.\n` +
       `  Add one under "portsAttributes" in ${DEVCONTAINER}:\n` +
       `    "${missingLabels[0]}": { "label": "My Service", "protocol": "http" }\n` +
-      '  The key must match the forwardPorts entry exactly, including any\n' +
-      '  "service:" prefix. A tile with no name is worse than no tile.',
+      '  The key must match the forwardPorts entry. A tile with no name is worse than no tile.',
   );
 }
 

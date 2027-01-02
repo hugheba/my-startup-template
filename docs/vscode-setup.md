@@ -69,7 +69,7 @@ Add IDs here rather than reaching for the `extensions.ignoreRecommendations` set
 Nothing to click. The first time you open a Java or Kotlin file, several things happen at once and the editor is briefly wrong about your code:
 
 - **Java** starts the Eclipse JDT language server, which imports the project and builds an index. The status bar shows progress; until it settles you may see unresolved imports that are not really unresolved.
-- **Gradle** forks a daemon on first build and downloads dependencies into `~/.gradle`. That cache **is** on a Docker named volume (`gradle-cache`), so it survives a container rebuild and only the very first build pays the download. To force a clean re-resolve, remove the volume with `docker compose -f .devcontainer/docker-compose.yml down -v` — note that also wipes the database.
+- **Gradle** forks a daemon on first build and downloads dependencies into `~/.gradle`. That cache **is** on a Docker named volume (`gradle-cache`), so it survives a container rebuild and only the very first build pays the download. To force a clean re-resolve, delete the files in the container: `rm -rf ~/.gradle/*`.
 - **Kotlin** support comes from JetBrains' official extension, which is **Alpha**. Expect core editing to work and rough edges elsewhere; Kotlin Multiplatform is not supported yet.
 
 **Rust** behaves differently and needs nothing configured. rust-analyzer downloads its own server binary and finds `cargo` on `PATH`, which resolves through mise's shims — the Dockerfile registers a global default for `rust` precisely so that works when the extension host spawns `cargo` from outside the repo. `rust-src` is installed as a declared component in [`mise.toml`](../mise.toml); without it, hovering `Vec` or jumping into `Option` fails and rust-analyzer reports a sysroot error rather than a missing component.
@@ -102,7 +102,7 @@ That needs a SonarCloud project and a `SONAR_TOKEN`, which live outside this rep
 
 ## 6. Credentials — nothing is stored in the container
 
-**The container's home directory is not durable.** Only paths backed by a named volume in [`docker-compose.yml`](../.devcontainer/docker-compose.yml) — `~/.claude`, `~/.gortex`, `~/.gradle`, `~/.config/gh` — survive the container being recreated. Everything else resets to the image, including `~/.gnupg` and `~/.ssh`.
+**The container's home directory is not durable.** Only paths backed by a volume in `mounts` in [`devcontainer.json`](../.devcontainer/devcontainer.json) — `~/.claude`, `~/.gortex`, `~/.gradle`, `~/.config/gh` — survive the container being recreated. Everything else resets to the image, including `~/.gnupg` and `~/.ssh`.
 
 That is not a bug to work around by persisting more; it is the reason to store as little as possible. SSH is the model: VS Code forwards your **ssh-agent as a socket**, so `git push` authenticates against a key that never leaves your machine, and it survives every rebuild because there is nothing in the container to lose.
 
@@ -154,7 +154,7 @@ The container does not get a `GH_TOKEN` from your machine. Without one of these 
 scripts/dc.sh -e GH_TOKEN gh pr list
 ```
 
-**Or log in inside the container.** `~/.config/gh` is on the `gh-config` named volume, so the login survives the container being recreated. The prompts, with the answers this container wants:
+**Or log in inside the container.** `~/.config/gh` is on the `gh-config` volume, so the login survives the container being recreated. The prompts, with the answers this container wants:
 
 ```text
 $ gh auth login

@@ -11,12 +11,17 @@ scripts/dc.sh pnpm -F web exec vitest run lib/utils
 
 - The script starts the container if necessary, and then runs the command in the same folder. Output and exit code are those of the command. Exit code 125 means that the container did not start.
 - It needs Docker and the [Dev Container CLI](https://github.com/devcontainers/cli). Install the version that CI uses, `DEVCONTAINER_CLI_VERSION` in [`.devcontainer/.env`](../.devcontainer/.env): `npm install --global @devcontainers/cli@<version>`.
-- **Each worktree gets its own containers and volumes**, separate from those that VS Code starts. So two worktrees can run at the same time.
-- **The host ports are free ports from 33000, not the `PORT_BLOCK` ports.** `docker ps` shows them. The tiles of the [dashboard](dev-container-services.md#dev-dashboard) have no links in these containers, because the dashboard cannot know the ports.
+- **Each worktree gets its own container, database and host ports.** So two worktrees can run at the same time. The ports start with a free block from 330, and the [dashboard](dev-container-services.md#dev-dashboard) has the correct links. `docker ps` shows the ports. VS Code uses the same container if you open the same folder.
+- **To build the container again**, delete it with `docker rm --force <container>`, and run `dc.sh` again. The database stays, because it is in a volume.
+- **The first start downloads the images of the services**, in each worktree, because each container has its own Docker.
 - The end-to-end tests need the browser one time in each new container: `scripts/dc.sh pnpm -F web exec playwright install --with-deps --only-shell chromium`.
-- **Before you delete a worktree, delete its containers**, because nothing else does. `docker ps -a` shows the name: `<folder>-<8 characters>-app-1`. Then run `docker compose -p <folder>-<8 characters> down`. With `-v` it also deletes the database.
+- **Before you delete a worktree, delete its container and volumes**, because nothing else does. This also deletes its database. In the worktree, on your machine:
 
-The script fits the present Compose setup. It changes when the design of the container changes, but the use stays `scripts/dc.sh <command>`.
+  ```bash
+  id="$(docker ps -aq --filter "label=devcontainer.local_folder=$PWD")"
+  volumes="$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$id")"
+  docker rm --force "$id" && echo "$volumes" | xargs docker volume rm
+  ```
 
 ## Give a secret to one command
 
@@ -50,6 +55,8 @@ Do not use `remoteEnv`, `containerEnv` or `devcontainer exec --remote-env` for a
 
 ## Limits
 
+- **The container has full rights (`privileged`)**, because Docker runs inside it. Code in it can take control of the Docker machine.
+- **The services stop with the container**, because they run inside it.
 - **This protects against mistakes, not against hostile code.** The container can write to the Git folder that all worktrees share, also to its hooks and its config. A hook that code in the container changed runs on your machine at the next commit.
 - **Never run `git worktree prune` in the container.** It does not see the other worktrees, and removes their Git data.
 - A fetch or push over SSH does not work with `dc.sh`, because your keys are not in the container. Do it on your machine.

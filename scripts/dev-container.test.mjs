@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 // Takes the names of `-e` from its environment, like Docker, and nothing else from there.
 const DOCKER = `#!/bin/bash
+[ "$1" != ps ] || { cat "$HOME/blocks" 2>/dev/null; exit 0; }
 printf '%s\\n' "$@" > "$HOME/docker.args"
 shift
 pass=()
@@ -132,12 +133,17 @@ describe('the Git hooks', () => {
       assert.match(assertStops('--all'), reason);
       rmSync(join(project, 'node_modules'), { recursive: true });
     };
-    stopsInEachCase(/devcontainer/);
+    stopsInEachCase(/(docker|devcontainer).*(not found|No such file)/);
+    program('bin/docker', DOCKER);
+    stopsInEachCase(/devcontainer.*(not found|No such file)/);
     program('bin/devcontainer', '#!/bin/sh\necho "no Docker here" >&2\nexit 1\n');
     stopsInEachCase(/no Docker here/);
     // The start works, but then the container is gone.
     program('bin/devcontainer', DEVCONTAINER);
-    program('bin/docker', '#!/bin/sh\necho "no such container" >&2\nexit 1\n');
+    program(
+      'bin/docker',
+      '#!/bin/sh\n[ "$1" != ps ] || exit 0\necho "no such container" >&2\nexit 1\n',
+    );
     stopsInEachCase(/no such container/);
   });
 
@@ -194,11 +200,23 @@ describe('dc.sh', () => {
     assert.deepEqual([status, stdout, stderr], [7, 'a b||-e|$HOME|', 'problem\n']);
   });
 
-  it('turns off the dashboard links when the ports are a range', () => {
-    dc(['true']);
-    assert.ok(note('up.env').includes('DASHBOARD_LINK_KEY=no-link'));
-    dc(['true'], { DC_PORT_BLOCK: '331' });
-    assert.ok(!note('up.env').some((line) => line.startsWith('DASHBOARD_LINK_KEY=')));
+  it('gives a worktree the same free host ports, and its own volumes', () => {
+    const settings = (...taken) => {
+      writeFileSync(join(home, 'blocks'), taken.map((block) => `${block}\n`).join(''));
+      // A block from the shell of the person belongs to a different container.
+      assert.equal(dc(['true'], { PORT_BLOCK: '200' }).status, 0);
+      const env = Object.fromEntries(note('up.env').map((line) => line.split('=')));
+      assert.match(env.DC_SUFFIX, /^-[0-9a-f]{8}$/);
+      return Number(env.PORT_BLOCK);
+    };
+    const first = settings();
+    assert.ok(first >= 330 && first <= 489);
+    assert.equal(settings(), first);
+    const next = settings('', 200, first);
+    assert.ok(next >= 330 && next <= 489 && next !== first);
+    // All blocks but one, so the search also goes from the last block to the first one.
+    const all = Array.from({ length: 160 }, (_, index) => 330 + index);
+    for (const free of [330, 489]) assert.equal(settings(...all.filter((b) => b !== free)), free);
   });
 
   it('gives a secret to the command, but not to the start or to an argument', () => {

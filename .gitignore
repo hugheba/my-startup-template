@@ -22,10 +22,10 @@ coverage/
 # never be committed. `.env.*.local` above does NOT cover it.
 .env.production
 !.env.example
-# NOT a secret: the devcontainer pin manifest (base image digest, apt and tool
+# NOT a secret: the devcontainer pin manifest (apt, tool and service
 # versions). It is only named `.env` because Docker Compose auto-loads a file
-# with exactly that name from beside docker-compose.yml — which is what feeds
-# the Dockerfile's build ARGs. The bare `.env` rule above matches at ANY depth,
+# with exactly that name from beside docker-compose.yml — and
+# the Dockerfile and mise read it too. The bare `.env` rule above matches at ANY depth,
 # so without this negation the manifest is silently untracked and every fresh
 # clone builds a container with no toolchain.
 !.devcontainer/.env

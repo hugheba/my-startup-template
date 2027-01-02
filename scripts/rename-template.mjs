@@ -84,12 +84,12 @@ function validateBlock(block) {
   return null;
 }
 
-// Read from the manifest, not assumed to be the template's, so a second run can
+// Read from devcontainer.json, not assumed to be the template's, so a second run can
 // change the block again.
 async function readCurrentBlock() {
-  const env = await readFile(join(REPO_ROOT, '.devcontainer/.env'), 'utf8');
-  const m = /^PORT_BLOCK=(\d{3})$/m.exec(env);
-  if (!m) throw new Error('.devcontainer/.env has no PORT_BLOCK=<three digits> line.');
+  const config = await readFile(join(REPO_ROOT, '.devcontainer/devcontainer.json'), 'utf8');
+  const m = /\$\{localEnv:PORT_BLOCK:(\d{3})\}/.exec(config);
+  if (!m) throw new Error('devcontainer.json has no ${localEnv:PORT_BLOCK:<three digits>}.');
   return m[1];
 }
 
@@ -212,11 +212,11 @@ async function main() {
   const { newName, newBlock } = await (process.argv.length > 2 ? readArgs() : askForValues());
 
   // The two forms a host port takes in this repo: a loopback address, and the
-  // variable itself (`PORT_BLOCK=200` and the `${PORT_BLOCK:-200}` default). The
-  // template's block is always matched: someone may have edited only .env.
+  // default of the variable (`${localEnv:PORT_BLOCK:200}`). The template's block is
+  // always matched: someone may have edited only some of the lines.
   const oldBlock = await readCurrentBlock();
   const blockPattern = new RegExp(
-    `((?:localhost|127\\.0\\.0\\.1):(?=\\d{5}\\b)|PORT_BLOCK(?:=|:-))(?:${TEMPLATE_BLOCK}|${oldBlock})`,
+    `((?:localhost|127\\.0\\.0\\.1):(?=\\d{5}\\b)|PORT_BLOCK:)(?:${TEMPLATE_BLOCK}|${oldBlock})`,
     'g',
   );
 

@@ -1,94 +1,15 @@
-# Compose exists here for ONE structural reason: Docker Compose auto-loads a
-# file named exactly `.env` sitting beside this file, with no --env-file flag
-# and regardless of the working directory it is invoked from. That is what lets
-# `build.args` below reach the Dockerfile's ARGs, which is how every pinned
-# version gets into the image from a single manifest. Building the Dockerfile
-# directly bypasses the manifest, so it fails fast at the Dockerfile's guard.
+# The services of the dev container. Only the Docker INSIDE the dev container reads this file:
+# `.devcontainer/scripts/poststart.d/002-services.sh` starts them on each start. Do not run it on
+# your own machine.
 #
-# See docs/toolchain.md.
+# Compose loads `.devcontainer/.env` by itself (same folder, that exact name): the image digests
+# and COMPOSE_PROFILES come from there.
 #
-# HOST PORTS are `127.0.0.1:${PORT_BLOCK:-200}NN:<container port>`. PORT_BLOCK is
-# in .devcontainer/.env; what each NN means is in docs/dev-container-services.md.
+# PORTS: `'<port>:<container port>'` publishes a port in the dev container, so code there uses
+# `localhost:<port>`. "appPort" in devcontainer.json publishes it on your machine, on 127.0.0.1 only.
+# See docs/dev-container-services.md.
 
 services:
-  app:
-    build:
-      # Repo root: the Dockerfile COPYs mise.toml, mise.lock and
-      # .devcontainer/.env, all of which live above this directory.
-      context: ..
-      dockerfile: .devcontainer/Dockerfile
-      args:
-        # Every one of these is defined in .devcontainer/.env. `${NAME}` with
-        # no default is deliberate — a typo or a missing key yields an empty
-        # value, which the Dockerfile's guard turns into a named build failure
-        # rather than a silently unpinned package.
-        BASE_IMAGE_TAG: ${BASE_IMAGE_TAG}
-        BASE_IMAGE_DIGEST: ${BASE_IMAGE_DIGEST}
-        APT_BUILD_ESSENTIAL_VERSION: ${APT_BUILD_ESSENTIAL_VERSION}
-        APT_ZLIB1G_DEV_VERSION: ${APT_ZLIB1G_DEV_VERSION}
-        APT_UNZIP_VERSION: ${APT_UNZIP_VERSION}
-        APT_ZIP_VERSION: ${APT_ZIP_VERSION}
-        APT_IPUTILS_PING_VERSION: ${APT_IPUTILS_PING_VERSION}
-        APT_DNSUTILS_VERSION: ${APT_DNSUTILS_VERSION}
-        APT_NETCAT_OPENBSD_VERSION: ${APT_NETCAT_OPENBSD_VERSION}
-        APT_TRACEROUTE_VERSION: ${APT_TRACEROUTE_VERSION}
-        MISE_VERSION: ${MISE_VERSION}
-        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION}
-
-    volumes:
-      # The repo itself. `cached` trades strict host↔container write ordering
-      # for throughput, which matters for node_modules-heavy trees on macOS.
-      - ..:/workspaces/my-startup-template:cached
-      # Named volumes so Claude Code's, Gortex's and Gradle's state survive a
-      # rebuild. The image pre-creates all three paths owned by vscode: Docker
-      # seeds a new named volume from the image directory's ownership, and an
-      # unseeded volume mounts root:root, leaving tools running as vscode unable
-      # to write. All three are machine-local caches — a sqlite graph + model
-      # cache, and a dependency cache — never repo content, so none of them is
-      # on the bind mount.
-      - claude-config:/home/vscode/.claude
-      - gortex-store:/home/vscode/.gortex
-      # Without this, every rebuild re-downloads the full dependency graph of any
-      # JVM module in the tree. Correctness-neutral: Gradle re-resolves from the
-      # same lock either way, so losing it costs download time and nothing else.
-      - gradle-cache:/home/vscode/.gradle
-      # So `gh auth login` run INSIDE the container survives being recreated.
-      # devcontainer.json passes no GH_TOKEN. One command can get it by name:
-      # `scripts/dc.sh -e GH_TOKEN gh ...`, and there it wins over this login.
-      - gh-config:/home/vscode/.config/gh
-
-    # Keep the container alive: the devcontainer attaches to it rather than
-    # running an app process. Without this the container exits immediately and
-    # VS Code reports a container that "stopped unexpectedly".
-    command: sleep infinity
-
-    # `sleep` as process 1 does not remove ended processes, and then `pnpm verify` fails: its tests
-    # wait for processes to end. This puts a small init program in front of it.
-    init: true
-
-    # Published here, not left to VS Code port forwarding: the devcontainer CLI
-    # does not forward ports, so this is the one route that works in both.
-    ports:
-      - '127.0.0.1:${PORT_BLOCK:-200}00:3000'
-
-    # GORTEX_TELEMETRY is deliberately NOT here — it is `ENV` in the Dockerfile.
-    # A compose value implies per-environment tunability and silently does not
-    # apply to anyone running the image outside this file. Settings that must
-    # not be optional belong in the image.
-
-    # Start the datastore with the workspace, and wait for it to be ACCEPTING
-    # CONNECTIONS rather than merely running. `service_started` would let the
-    # app container come up while Postgres is still doing first-boot initdb,
-    # so the first query of a session fails and the second succeeds — the kind
-    # of intermittent failure nobody reproduces on demand.
-    #
-    # `required: false` lets `app` start when the `postgres` profile is off. When
-    # it is on, `app` still waits.
-    depends_on:
-      db:
-        condition: service_healthy
-        required: false
-
   # ---------------------------------------------------------------------------
   # Postgres — the application database
   # ---------------------------------------------------------------------------
@@ -127,11 +48,8 @@ services:
       # macOS a bind-mounted data directory is both slow and prone to fsync
       # semantics Postgres does not expect.
       - pgdata:/var/lib/postgresql/data
-    # Bound to loopback only. Without the 127.0.0.1 prefix Docker publishes on
-    # 0.0.0.0 and, on some setups, punches through the host firewall — an open
-    # Postgres on the network with a password of "postgres".
     ports:
-      - '127.0.0.1:${PORT_BLOCK:-200}10:5432'
+      - '5432:5432'
 
   # ---------------------------------------------------------------------------
   # Adminer — web UI for the database, at http://localhost:20011
@@ -154,7 +72,7 @@ services:
       # hostname on the default network.
       ADMINER_DEFAULT_SERVER: db
     ports:
-      - '127.0.0.1:${PORT_BLOCK:-200}11:8080'
+      - '8080:8080'
     depends_on:
       db:
         condition: service_healthy
@@ -174,23 +92,11 @@ services:
   homepage:
     image: ghcr.io/gethomepage/homepage:${HOMEPAGE_IMAGE_TAG}@${HOMEPAGE_IMAGE_DIGEST}
     environment:
-      # Homepage defaults to 3000 internally — the same port as the Next.js dev
-      # server in the workspace container. That collision is not cosmetic: a
-      # devcontainer forwards a sidecar with `"service:port"`, and VS Code hands
-      # the forward the SAME number on the host side, so `homepage:3000` and the
-      # dev server's 3000 would fight over one local port and one of them would
-      # silently land somewhere else. So Homepage listens on 8081 internally.
-      #
-      # Undocumented but supported: the image is a Next.js standalone server,
-      # which honours PORT. Verified against this pinned digest — it binds 8081
-      # and nothing on 3000.
-      PORT: 8081
       # Homepage replaces {{HOMEPAGE_VAR_*}} in its config files, so the tile
       # links follow PORT_BLOCK without a regeneration.
-      HOMEPAGE_VAR_PORT_BLOCK: ${PORT_BLOCK:-200}
-      # The name of the link setting of a tile. scripts/dc.sh starts with a port
-      # range, so no link can be correct: it sets a name that Homepage ignores.
-      HOMEPAGE_VAR_LINK_KEY: ${DASHBOARD_LINK_KEY:-href}
+      # Your own machine has no PORT_BLOCK, so Compose stops there. That is good: the `ports` in this
+      # file are open to the network, and only the dev container has a firewall in front of them.
+      HOMEPAGE_VAR_PORT_BLOCK: ${PORT_BLOCK:?run this only in the dev container}
       # Homepage refuses any request whose Host header it does not recognise,
       # rendering "Error: Host validation failed" instead of the dashboard. It
       # is a DNS-rebinding protection, and it is aimed at internet-exposed
@@ -206,7 +112,7 @@ services:
       # error page that names nothing — which is exactly how this was found.
       #
       # What is given up is small: this service is published on 127.0.0.1 only
-      # (see `ports` below), so it is not reachable from the network in the first
+      # ("appPort" in devcontainer.json), so it is not reachable from the network in the first
       # place, and in Codespaces it sits behind that platform's own auth. The
       # protection is for a deployment shape this container does not have.
       #
@@ -216,6 +122,8 @@ services:
       # restart keeps the old environment and the error does not change, which
       # reads as "the fix did not work".
       HOMEPAGE_ALLOWED_HOSTS: '*'
+    # `pnpm dev` runs in the dev container itself, and not in a service.
+    extra_hosts: ['host.docker.internal:host-gateway']
     volumes:
       # NOT `:ro`. Homepage writes a logs/ directory and generates a
       # kubernetes.yaml inside its own config dir on boot; mounted read-only it
@@ -227,18 +135,9 @@ services:
       # host — including the one you are working in. The tiles are declared in
       # services.yaml instead; see homepage/docker.yaml to opt in.
     ports:
-      - '127.0.0.1:${PORT_BLOCK:-200}12:8081'
+      - '8081:3000'
 
 volumes:
-  claude-config:
-  gortex-store:
-  gradle-cache:
-  # Holds an OAuth token rather than a cache, so unlike the others losing it
-  # costs an interactive re-login rather than a re-download. `docker compose
-  # down -v` wipes it along with the database.
-  gh-config:
-  # Survives `docker compose down` and a devcontainer rebuild; removed only by
-  # an explicit `docker compose down -v`. That is the property you want while
-  # iterating on migrations, and the command to remember when you want a
-  # genuinely empty database back.
+  # In the volume of the inner Docker, one for each folder. It survives a stop and a rebuild of the
+  # dev container. `docker compose -f .devcontainer/docker-compose.yml down -v` deletes the data.
   pgdata:

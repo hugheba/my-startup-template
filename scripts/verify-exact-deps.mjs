@@ -117,7 +117,7 @@ for (const [input, want] of USES_CASES) {
 // TWO ACCEPTED FORMS, both immutable at the point the container starts:
 //   image: postgres@sha256:<64 hex>          — pinned inline
 //   image: postgres@${POSTGRES_IMAGE_DIGEST} — pinned in .devcontainer/.env
-// The second is the house style (see the Dockerfile's FROM) and is why this
+// The second is the house style and is why this
 // gate cannot simply demand a literal digest: Compose resolves the variable
 // from the same one-manifest .env that carries every other pin, and that file
 // is what a reviewer reads.
@@ -298,7 +298,6 @@ for (const file of workflows.sort()) {
 // Absent file means no MCP servers, which is legitimate for a stripped-down
 // fork. Present but unreadable is not: that is the silent-success case the
 // overrides cross-check below also guards against.
-const DEVCONTAINER_JSON = '.devcontainer/devcontainer.json';
 const MCP = '.mcp.json';
 let mcpServers = {};
 if (existsSync(MCP)) {
@@ -337,26 +336,17 @@ const composeFiles = [...new Set(COMPOSE_GLOBS.flatMap((g) => globSync(g)))]
   .filter((f) => !skip(f))
   .sort();
 
-// Cross-check against the authority: devcontainer.json names its own compose
-// file, so if that file is not in the set above, the globs are wrong rather
-// than the repo being empty. Same fail-closed reasoning as the overrides check
-// below — refuse to report success on a file this gate did not actually read.
-if (existsSync(DEVCONTAINER_JSON)) {
-  const declared = /"dockerComposeFile"\s*:\s*"([^"]+)"/.exec(
-    readFileSync(DEVCONTAINER_JSON, 'utf8').replace(/(^|[^:])\/\/.*$/gm, '$1'),
+// The one Compose file that must be there. If it is not in the set above, the globs are wrong rather
+// than the repo being empty. Same fail-closed reasoning as the overrides check below — refuse to
+// report success on a file this gate did not actually read.
+const SERVICES = '.devcontainer/docker-compose.yml';
+if (existsSync(SERVICES) && !composeFiles.includes(SERVICES)) {
+  console.error(
+    `verify-exact-deps.mjs: the compose globs did not collect ${SERVICES}.\n` +
+      `  collected: ${composeFiles.length ? composeFiles.join(', ') : '(none)'}\n` +
+      'Refusing to report success on container images this gate did not actually read.',
   );
-  if (declared) {
-    const expected = `.devcontainer/${declared[1].replace(/^\.\//, '')}`;
-    if (!composeFiles.includes(expected)) {
-      console.error(
-        `verify-exact-deps.mjs: ${DEVCONTAINER_JSON} declares dockerComposeFile "${declared[1]}",\n` +
-          `  which resolves to ${expected}, but the compose globs did not collect it.\n` +
-          `  collected: ${composeFiles.length ? composeFiles.join(', ') : '(none)'}\n` +
-          'Refusing to report success on container images this gate did not actually read.',
-      );
-      process.exit(2);
-    }
-  }
+  process.exit(2);
 }
 
 let imageRefs = 0;

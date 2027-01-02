@@ -1,6 +1,6 @@
 # ADR-0021: One host port block per project
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0027](0027-dev-container-without-compose.md): `PORT_BLOCK` is now in `devcontainer.json`, and the dev container publishes the ports.
 - **Date:** 2026-12-22
 
 ## Context

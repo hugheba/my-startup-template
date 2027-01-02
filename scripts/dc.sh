@@ -19,22 +19,27 @@ common="$(git rev-parse --path-format=absolute --git-common-dir)"
 user_name="$(git config user.name || true)"
 user_email="$(git config user.email || true)"
 
-# Folder names repeat between projects, and Compose would let one worktree take over the other.
-COMPOSE_PROJECT_NAME="$(basename "$root")-$(printf %s "$root" | shasum | cut -c1-8)"
-# Not a block but the start of a range: Docker takes a free host port from it for each service.
-export COMPOSE_PROJECT_NAME PORT_BLOCK="${DC_PORT_BLOCK:-33000-340}"
-# The dashboard cannot know which port Docker takes, so its tiles get no link.
-case "$PORT_BLOCK" in *-*) export DASHBOARD_LINK_KEY=no-link ;; esac
+# Folder names repeat between projects, so the volumes need more than the folder name.
+DC_SUFFIX="-$(printf %s "$root" | shasum | cut -c1-8)"
+# Each worktree gets its own host ports, outside the blocks of the projects (200 to 326): the first
+# block from 330 to 489 that no container has, also no stopped one. Docker uses it only for a new
+# container. It starts at a number made from the path, so two first starts at the same time differ.
+used=" $(docker ps --all --format '{{.Label "port-block"}}' | tr '\n' ' ') " || exit 125
+block=$((0x${DC_SUFFIX#-} % 160))
+for _ in {1..160}; do
+  case "$used" in *" $((330 + block)) "*) block=$(((block + 1) % 160)) ;; *) break ;; esac
+done
+export DC_SUFFIX PORT_BLOCK=$((330 + block))
 
 up=(env)
-# Two first starts of one worktree at the same time both fail. macOS has lockf; without it, no lock.
-if command -v lockf >/dev/null; then up=(lockf -k "${TMPDIR:-/tmp}/$COMPOSE_PROJECT_NAME.lock" env); fi
+# Two first starts of one worktree at the same time make two containers. macOS has lockf; without it, no lock.
+if command -v lockf >/dev/null; then up=(lockf -k "${TMPDIR:-/tmp}/dc$DC_SUFFIX.lock" env); fi
 for name in ${names[@]+"${names[@]}"}; do up+=(-u "$name"); done # the start does not get the secrets
 up+=(devcontainer up --workspace-folder "$root")
 # A worktree keeps its Git data in a folder outside it. And Git gives its hooks paths of this machine.
 up+=(--mount "type=bind,source=$common,target=$common")
 
-# Not in the worktree: there a mise shim reads mise.toml, and replaces PORT_BLOCK or refuses to run.
+# Not in the worktree: there a mise shim reads mise.toml, and refuses to run if nobody trusts it.
 cd /
 log="$(mktemp)"
 result="$("${up[@]}" 2>"$log" </dev/null)" || { cat "$log" >&2; rm -f "$log"; exit 125; }

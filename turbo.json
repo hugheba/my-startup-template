@@ -11,6 +11,7 @@
     },
     "dev": {
       "cache": false,
+      "passThroughEnv": ["DEV_HOST"],
       "persistent": true
     },
     "lint": {

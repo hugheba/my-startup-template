@@ -1,24 +1,47 @@
 {
   "name": "my-startup-template",
-  // Built through Compose, not `build:`. That is load-bearing, not stylistic:
-  // Docker Compose auto-loads `.devcontainer/.env` (same directory, that exact
-  // filename) and passes it to the Dockerfile's build ARGs, which is how every
-  // pinned version — base image digest, apt packages, mise, the Claude Code CLI
-  // — reaches the image from one manifest. A plain `build:` block would bypass
-  // the manifest entirely and the Dockerfile's guard would fail the build.
-  // See docs/toolchain.md.
+  // Without Compose: one container per worktree, and the services run inside it, in
+  // Docker-in-Docker (docker-compose.yml, started by poststart). See docs/ADRs/0027.
+  // The Dockerfile reads the pinned versions from .devcontainer/.env itself.
   //
   // `.github/workflows/devcontainer.yml` publishes this same image to
   // ghcr.io/<owner>/<repo>/devcontainer on pushes to main; to trade ~10 min of
-  // cold-build time for a pull, replace the three keys below with:
+  // cold-build time for a pull, replace "build" with:
   //   "image": "ghcr.io/<owner>/<repo>/devcontainer:latest"
   // Do that only AFTER the workflow has published at least once — otherwise a
   // fresh clone has nothing to pull.
-  "dockerComposeFile": "docker-compose.yml",
-  "service": "app",
-  // Must match the bind-mount target in docker-compose.yml. Unlike `build:`,
-  // Compose does not infer this.
+  "build": { "dockerfile": "Dockerfile", "context": ".." },
+  // The same path in each worktree, and not the folder name: volumes and tools remember it.
   "workspaceFolder": "/workspaces/my-startup-template",
+  "workspaceMount": "type=bind,source=${localWorkspaceFolder},target=/workspaces/my-startup-template,consistency=cached",
+  // Process 1 must remove ended processes, or the tests of `pnpm verify` wait for ever.
+  "init": true,
+  // Host ports: PORT_BLOCK, then two digits (docs/dev-container-services.md). To change the block
+  // of the project, use `pnpm rename:project`: the default is in each line here. To change it for
+  // one start, set PORT_BLOCK in the environment. `127.0.0.1` keeps the ports off the network.
+  "appPort": [
+    "127.0.0.1:${localEnv:PORT_BLOCK:200}00:3000",
+    "127.0.0.1:${localEnv:PORT_BLOCK:200}10:5432",
+    "127.0.0.1:${localEnv:PORT_BLOCK:200}11:8080",
+    "127.0.0.1:${localEnv:PORT_BLOCK:200}12:8081"
+  ],
+  "containerEnv": {
+    // For the links of the dashboard.
+    "PORT_BLOCK": "${localEnv:PORT_BLOCK:200}",
+    // `pnpm dev` listens only on 127.0.0.1, and Docker cannot publish that address of a container.
+    "DEV_HOST": "0.0.0.0"
+  },
+  // scripts/dc.sh reads this label to find a free block.
+  "runArgs": ["--label", "port-block=${localEnv:PORT_BLOCK:200}"],
+  // State that survives a rebuild. The Dockerfile makes these folders for the user vscode, and a
+  // new volume takes the owner from there. The names are the ones that Compose gave them before,
+  // so old logins stay. DC_SUFFIX comes from scripts/dc.sh, because folder names repeat.
+  "mounts": [
+    "type=volume,source=${localWorkspaceFolderBasename}${localEnv:DC_SUFFIX}_devcontainer_claude-config,target=/home/vscode/.claude",
+    "type=volume,source=${localWorkspaceFolderBasename}${localEnv:DC_SUFFIX}_devcontainer_gortex-store,target=/home/vscode/.gortex",
+    "type=volume,source=${localWorkspaceFolderBasename}${localEnv:DC_SUFFIX}_devcontainer_gradle-cache,target=/home/vscode/.gradle",
+    "type=volume,source=${localWorkspaceFolderBasename}${localEnv:DC_SUFFIX}_devcontainer_gh-config,target=/home/vscode/.config/gh"
+  ],
   // The python / github-cli / uv features are GONE — mise.toml owns Python,
   // uv and the GitHub CLI now (along with Node, GraalVM, the AWS CLI, Gortex,
   // opencode, rtk and the Claude Code CLI), all checksum-pinned via mise.lock.
@@ -26,8 +49,9 @@
   // docker-in-docker is the one thing mise cannot provide: it needs a daemon,
   // systemd wiring and a privileged container, not a versioned binary.
   // moby:false installs Docker CE from Docker's own apt repo instead of the
-  // Moby packages. The feature declares `privileged: true` itself, so no
-  // runArgs are needed here.
+  // Moby packages. The feature declares `privileged: true` itself, and keeps the
+  // inner images and volumes (the database) in a volume for this folder, which
+  // survives a rebuild.
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:4": {
       "moby": false
@@ -51,7 +75,7 @@
   // in here. Nothing to persist means nothing to lose.
   //
   // That matters because the container's home directory is NOT durable. Only
-  // the paths backed by named volumes in docker-compose.yml survive the
+  // the paths in "mounts" above survive the
   // container being recreated; everything else resets to the image. `gh`
   // storing an OAuth token in ~/.config/gh is exactly that failure — it works
   // until the container is recreated, then `gh` is silently logged out.
@@ -63,27 +87,17 @@
   // container: its config directory is on the `gh-config` volume, so that login
   // survives. See docs/vscode-setup.md. (Codespaces logs `gh` in by itself.)
   "postCreateCommand": "bash .devcontainer/scripts/devcontainer-phase.sh postcreate",
-  // poststart, not postcreate: the Gortex daemon does not survive a container
-  // stop/start, so it has to be brought back up on every boot.
+  // poststart, not postcreate: the services and the Gortex daemon do not survive a
+  // container stop/start, so they have to be brought back up on every boot.
   "postStartCommand": "bash .devcontainer/scripts/devcontainer-phase.sh poststart",
   // THIS IS THE DASHBOARD'S SOURCE OF TRUTH. `scripts/generate-dashboard.mjs`
   // builds the Homepage tiles from these two keys, so a dev server in ANY
   // language — Next.js, Quarkus, a Rust binary, FastAPI — gets a tile purely by
   // being forwarded and labelled here. Nothing else to register.
   //
-  // TWO ENTRY FORMS, AND THE DIFFERENCE IS LOAD-BEARING:
-  //
-  //   3000              a port in the PRIMARY container (`app`) — a dev server
-  //                     you start yourself inside the workspace.
-  //   "adminer:8080"    a port in a SIBLING Compose service. Required for every
-  //                     sidecar, because a bare number always means the primary
-  //                     container and nothing listens there on 8080/8081/5432.
-  //
-  // Getting that wrong does not error anywhere. VS Code forwards the bare port
-  // from `app`, the forward connects to nothing, and the service is simply
-  // unreachable from your browser while remaining perfectly healthy inside the
-  // Compose network — so every check you would think to run says it is fine.
-  // That is what this file shipped with, and how it was found.
+  // Each entry is a port of this container. A service in docker-compose.yml
+  // publishes its port here, so it is a plain number too. Codespaces does not
+  // support the "service:port" form.
   //
   //   label     required. A forwarded port with no label fails the generator
   //             rather than appearing as an anonymous tile.
@@ -92,33 +106,29 @@
   //             informational tiles — a browser link to Postgres is noise.
   //
   // THESE ARE CONTAINER PORTS, NOT HOST PORTS. On your own machine use the ports
-  // that docker-compose.yml publishes (localhost:<PORT_BLOCK>NN; see
-  // docs/dev-container-services.md). This list is what makes the ports reachable in Codespaces,
-  // where a published port does not reach your browser. Local VS Code reads it
-  // too, so it also opens a second address with the container port number, or
-  // another free number when that one is busy. The devcontainer CLI ignores it.
-  //
-  // portsAttributes keys must match the forwardPorts entry EXACTLY, including
-  // the `service:` prefix — "8080" and "adminer:8080" are different keys, and a
-  // mismatch loses the label rather than warning.
+  // of "appPort" above (localhost:<PORT_BLOCK>NN). This list is what makes the
+  // ports reachable in Codespaces, where a published port does not reach your
+  // browser. Local VS Code reads it too, so it also opens a second address with
+  // the container port number, or another free number when that one is busy. The
+  // devcontainer CLI ignores it.
   //
   // Only standard devcontainer.json fields are used. Extra keys here would work
   // at runtime but leave a permanent schema warning in this file, so the
-  // generator derives everything else from docker-compose.yml.
-  "forwardPorts": [3000, "db:5432", "adminer:8080", "homepage:8081"],
+  // generator takes the service names from docker-compose.yml.
+  "forwardPorts": [3000, 5432, 8080, 8081],
   "portsAttributes": {
     "3000": { "label": "Next.js dev server", "protocol": "http", "onAutoForward": "notify" },
-    // `silent` for the sidecars: they come up with the container on every
+    // `silent` for the services: they come up with the container on every
     // start, so notifying would mean a toast per service every boot for things
     // that are simply expected to be there. Port 3000 stays on `notify`
     // because it appears only when you deliberately run `pnpm dev`.
-    "db:5432": { "label": "PostgreSQL", "onAutoForward": "silent" },
-    "adminer:8080": {
+    "5432": { "label": "PostgreSQL", "onAutoForward": "silent" },
+    "8080": {
       "label": "Adminer (database UI)",
       "protocol": "http",
       "onAutoForward": "silent"
     },
-    "homepage:8081": {
+    "8081": {
       "label": "Dev Services (dashboard)",
       "protocol": "http",
       "onAutoForward": "silent"
@@ -222,9 +232,8 @@
         // GRADLE_USER_HOME — the dependency cache and daemon registry. Already
         // the default, set explicitly because it is the one Java path that is
         // NOT under a mise install and therefore easy to miss. It is backed by
-        // the `gradle-cache` named volume in docker-compose.yml, so it survives
-        // a container rebuild; wiping it needs an explicit `docker compose down
-        // -v`. If you change this path, move the volume mount with it — a
+        // the `gradle-cache` volume in "mounts", so it survives a container
+        // rebuild; `docker volume rm` wipes it. If you change this path, move the volume mount with it — a
         // mismatch silently costs a full re-download on every rebuild and
         // nothing reports it.
         "java.import.gradle.user.home": "/home/vscode/.gradle",

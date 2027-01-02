@@ -34,9 +34,15 @@ coverage
 .remember
 .claude
 .vscode
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+# Not a secret: the version pins, and the Dockerfile copies this file.
+!.devcontainer/.env
+**/.private
+**/*.pem
+**/*.key
+**/*.dump
 
 # BMAD generated output
 _bmad

@@ -9,9 +9,9 @@
 # ------------------------------
 # `[env] _.file` below loads .devcontainer/.env, and every version is templated
 # from it. That one file is also auto-loaded by Docker Compose (it sits beside
-# docker-compose.yml and is literally named `.env`), which is what feeds the
-# Dockerfile's build ARGs for the base image digest, apt pins and npm globals —
-# things mise cannot express. One manifest, two consumers, no second place for
+# docker-compose.yml and is literally named `.env`) for the service images, and
+# the Dockerfile reads it for the apt pins and npm globals — things mise cannot
+# express. One manifest, three consumers, no second place for
 # a version to drift to. See docs/toolchain.md.
 #
 # Verified behaviour (mise 2026.7.18): `_.file` is loaded BEFORE tool-version

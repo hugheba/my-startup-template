@@ -57,6 +57,7 @@ POSTCREATE_STEPS=(
 
 POSTSTART_STEPS=(
   001-gortex.sh
+  002-services.sh
 )
 
 PHASE="${1:-}"

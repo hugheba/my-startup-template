@@ -6,10 +6,9 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
-const COMPOSE = '.devcontainer/docker-compose.yml';
+const CONFIG = '.devcontainer/devcontainer.json';
 const FILES = {
-  '.devcontainer/.env': 'NODE_VERSION=24.18.1\nPORT_BLOCK=200\n',
-  [COMPOSE]: "- '127.0.0.1:${PORT_BLOCK:-200}10:5432'\n",
+  [CONFIG]: '"127.0.0.1:${localEnv:PORT_BLOCK:200}10:5432" "${localEnv:PORT_BLOCK:200}"\n',
   'README.md': 'my-startup-template: http://localhost:20012, 127.0.0.1:20010, range 200 to 326\n',
   'ci.yml': 'http://localhost:3000 db:5432 :20012 localhost:200\n',
 };
@@ -46,8 +45,10 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 test('arguments set the name and every host port, and nothing else', () => {
   const result = rename('--name', 'acme-app', '--port-block', '326');
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(read('.devcontainer/.env'), 'NODE_VERSION=24.18.1\nPORT_BLOCK=326\n');
-  assert.equal(read(COMPOSE), "- '127.0.0.1:${PORT_BLOCK:-326}10:5432'\n");
+  assert.equal(
+    read(CONFIG),
+    '"127.0.0.1:${localEnv:PORT_BLOCK:326}10:5432" "${localEnv:PORT_BLOCK:326}"\n',
+  );
   assert.equal(
     read('README.md'),
     'acme-app: http://localhost:32612, 127.0.0.1:32610, range 200 to 326\n',
@@ -58,14 +59,13 @@ test('arguments set the name and every host port, and nothing else', () => {
 test('a second run changes the block again', () => {
   assert.equal(rename('--name', 'acme-app', '--port-block', '201').status, 0);
   assert.equal(rename('--name', 'acme-app', '--port-block', '202').status, 0);
-  assert.match(read('.devcontainer/.env'), /^PORT_BLOCK=202$/m);
-  assert.match(read(COMPOSE), /PORT_BLOCK:-202\}10/);
+  assert.match(read(CONFIG), /PORT_BLOCK:202\}10.*PORT_BLOCK:202\}"/);
 });
 
-test('a block edited by hand in .env does not hide the other host ports', () => {
-  writeFileSync(join(root, '.devcontainer/.env'), 'PORT_BLOCK=205\n');
+test('a line edited by hand does not hide the other host ports', () => {
+  writeFileSync(join(root, CONFIG), FILES[CONFIG].replace('200', '205'));
   assert.equal(rename('--name', 'acme-app', '--port-block', '231').status, 0);
-  assert.equal(read('.devcontainer/.env'), 'PORT_BLOCK=231\n');
+  assert.match(read(CONFIG), /PORT_BLOCK:231\}10.*PORT_BLOCK:231\}"/);
   assert.match(read('README.md'), /localhost:23112/);
 });
 

@@ -1,38 +1,23 @@
-# EVERY VERSION IN THIS FILE COMES FROM .devcontainer/.env.
+# EVERY VERSION COMES FROM .devcontainer/.env, except the base image: Docker needs that line before
+# it can read a file. This Dockerfile reads the file itself, so each way to build it (the devcontainer
+# CLI, VS Code, plain `docker build`) gets the same pins. See docs/toolchain.md.
 #
-# Docker Compose auto-loads that file (it sits beside docker-compose.yml and is
-# literally named `.env`) and passes each entry through
-# `build.args: { NAME: ${NAME} }`, which is what reaches the ARGs below. There
-# is deliberately no version literal anywhere in this Dockerfile — one manifest,
-# no second place to drift. See docs/toolchain.md.
-#
-# Building this Dockerfile directly with `docker build` and no --build-arg
-# FAILS rather than silently producing an image with unpinned or missing
-# packages. It fails in one of two places depending on what is absent:
-#
-#   * BASE_IMAGE_TAG / BASE_IMAGE_DIGEST missing — at the FROM below, before any
-#     layer is built:
-#       failed to parse stage name "mcr.microsoft.com/devcontainers/base:@":
-#       invalid reference format
-#   * any other pin missing — at the explicit guard further down, which names
-#     the offending args.
-#
-# Build it through docker-compose.yml (or the devcontainer CLI, which uses
-# compose) so the manifest is applied.
+# Digest-pinned: tags are mutable, digests are not. Re-resolve when bumping:
+#   docker buildx imagetools inspect mcr.microsoft.com/devcontainers/base:ubuntu24.04
+# The APT_* pins in .devcontainer/.env are read out of THIS image, so bump them together.
+FROM mcr.microsoft.com/devcontainers/base:ubuntu24.04@sha256:cfd5dd36c0d0d88de015aad5aa4f4b94e76d9f658a1e3055b27fd7d0fd1d84a6 AS base
 
-# ARGs consumed by FROM must be declared before it, and are out of scope after —
-# hence the re-declarations further down.
-ARG BASE_IMAGE_TAG
-ARG BASE_IMAGE_DIGEST
-
-# PORT_BLOCK and COMPOSE_PROFILES share .devcontainer/.env with the pins but do
-# not change the image. Without this stage, a new value invalidates the `mise install` layer
-# below and every layer after it: a full rebuild and a second ~9 GB image.
-FROM mcr.microsoft.com/devcontainers/base:${BASE_IMAGE_TAG}@${BASE_IMAGE_DIGEST} AS pins
+# Two parts of the pins, so that a new value builds only the layers that use it. COMPOSE_PROFILES
+# does not change the image.
+FROM base AS pins
 COPY .devcontainer/.env /all.env
-RUN sed -E '/^(PORT_BLOCK|COMPOSE_PROFILES)=/d' /all.env > /pins.env
+RUN grep -E '^(APT_[A-Z0-9_]+|MISE_VERSION|CLAUDE_CODE_VERSION)=' /all.env > /build.env \
+ && sed -E '/^COMPOSE_PROFILES=/d' /all.env > /pins.env
 
-FROM mcr.microsoft.com/devcontainers/base:${BASE_IMAGE_TAG}@${BASE_IMAGE_DIGEST}
+FROM base
+# A RUN step that needs a pin starts with `. /etc/devcontainer-build.env`, and uses `${NAME:?}`: that
+# stops the build when the pin is not there, and never installs the newest version without a message.
+COPY --from=pins /build.env /etc/devcontainer-build.env
 
 # Force apt over HTTPS. Outbound plain-HTTP (port 80) to the Ubuntu package
 # mirrors is flaky from some networks — connections to ports.ubuntu.com:80
@@ -52,7 +37,7 @@ RUN set -e; \
 
 # apt versions are pinned via build args (supply-chain hygiene; also satisfies
 # IaC scanners' "Apt Get Install Pin Version Not Defined"). They track the
-# ubuntu:24.04 archive for BASE_IMAGE_DIGEST; bump them together — a superseded
+# ubuntu:24.04 archive for the base image digest; bump them together — a superseded
 # security patch is dropped from the archive and will fail the pinned install,
 # which is the intended signal to refresh the base image and these pins as a
 # pair.
@@ -63,51 +48,16 @@ RUN set -e; \
 # (below) owns every language and CLI. Re-pinning what is already present would
 # only add stale-pin build failures. The rationale for each package that
 # remains is documented in .devcontainer/.env beside its pin.
-ARG APT_BUILD_ESSENTIAL_VERSION
-ARG APT_ZLIB1G_DEV_VERSION
-ARG APT_UNZIP_VERSION
-ARG APT_ZIP_VERSION
-ARG APT_IPUTILS_PING_VERSION
-ARG APT_DNSUTILS_VERSION
-ARG APT_NETCAT_OPENBSD_VERSION
-ARG APT_TRACEROUTE_VERSION
-ARG MISE_VERSION
-ARG CLAUDE_CODE_VERSION
-
-# Fail loud, immediately, if the manifest did not reach this build. Without
-# this an unset ARG expands to empty and `apt-get install build-essential=`
-# fails with a confusing parse error thirty lines of output later — or worse, a
-# missing MISE_VERSION silently installs whatever mise is latest, defeating the
-# pin.
-RUN set -e; \
-    missing=""; \
-    for v in APT_BUILD_ESSENTIAL_VERSION="${APT_BUILD_ESSENTIAL_VERSION}" \
-             APT_ZLIB1G_DEV_VERSION="${APT_ZLIB1G_DEV_VERSION}" \
-             APT_UNZIP_VERSION="${APT_UNZIP_VERSION}" \
-             APT_ZIP_VERSION="${APT_ZIP_VERSION}" \
-             APT_IPUTILS_PING_VERSION="${APT_IPUTILS_PING_VERSION}" \
-             APT_DNSUTILS_VERSION="${APT_DNSUTILS_VERSION}" \
-             APT_NETCAT_OPENBSD_VERSION="${APT_NETCAT_OPENBSD_VERSION}" \
-             APT_TRACEROUTE_VERSION="${APT_TRACEROUTE_VERSION}" \
-             MISE_VERSION="${MISE_VERSION}" \
-             CLAUDE_CODE_VERSION="${CLAUDE_CODE_VERSION}"; do \
-      case "$v" in *=) missing="$missing ${v%=}";; esac; \
-    done; \
-    if [ -n "$missing" ]; then \
-      echo "ERROR: build arg(s) not set:$missing" >&2; \
-      echo "Build via .devcontainer/docker-compose.yml so .devcontainer/.env is applied." >&2; \
-      exit 1; \
-    fi
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential="${APT_BUILD_ESSENTIAL_VERSION}" \
-      zlib1g-dev="${APT_ZLIB1G_DEV_VERSION}" \
-      unzip="${APT_UNZIP_VERSION}" \
-      zip="${APT_ZIP_VERSION}" \
-      iputils-ping="${APT_IPUTILS_PING_VERSION}" \
-      dnsutils="${APT_DNSUTILS_VERSION}" \
-      netcat-openbsd="${APT_NETCAT_OPENBSD_VERSION}" \
-      traceroute="${APT_TRACEROUTE_VERSION}" \
+RUN . /etc/devcontainer-build.env \
+ && apt-get update && apt-get install -y --no-install-recommends \
+      build-essential="${APT_BUILD_ESSENTIAL_VERSION:?}" \
+      zlib1g-dev="${APT_ZLIB1G_DEV_VERSION:?}" \
+      unzip="${APT_UNZIP_VERSION:?}" \
+      zip="${APT_ZIP_VERSION:?}" \
+      iputils-ping="${APT_IPUTILS_PING_VERSION:?}" \
+      dnsutils="${APT_DNSUTILS_VERSION:?}" \
+      netcat-openbsd="${APT_NETCAT_OPENBSD_VERSION:?}" \
+      traceroute="${APT_TRACEROUTE_VERSION:?}" \
  && rm -rf /var/lib/apt/lists/*
 
 # Everything below installs into the remote user's own home directory —
@@ -128,7 +78,8 @@ WORKDIR /workspace
 #
 # The installer is version-pinned too: it is the one binary that installs every
 # other binary, so leaving it floating would undermine everything below it.
-RUN curl -fsSL https://mise.run | MISE_VERSION="${MISE_VERSION}" sh \
+RUN . /etc/devcontainer-build.env \
+ && : "${MISE_VERSION:?}" && curl -fsSL https://mise.run | MISE_VERSION="${MISE_VERSION}" sh \
  && echo 'eval "$(~/.local/bin/mise activate zsh)"' >> ~/.zshrc \
  && echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
 
@@ -228,8 +179,7 @@ RUN printf '#!/bin/sh\nexec intellij-server --stdio "$@"\n' \
 
 # JAVA_HOME, resolved to the mise install rather than left to the shims.
 #
-# `ENV`, not a compose value, for the reason docker-compose.yml spells out: this
-# is not per-environment tunable. Everything JVM here — Gradle, the Kotlin
+# `ENV`, not a devcontainer.json value: this is not per-environment tunable. Everything JVM here — Gradle, the Kotlin
 # language server, any `java` a tool forks — reads JAVA_HOME before it looks at
 # PATH, and a container without it silently falls back to whatever the base
 # image has (nothing) or to a shim that cannot resolve.
@@ -251,7 +201,8 @@ RUN corepack enable
 # at runtime with "claude native binary not installed". `npm install -g` runs the
 # postinstall properly. `mise reshim` publishes the `claude` shim onto PATH —
 # mise does not auto-shim ad-hoc `npm -g` binaries.
-RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && mise reshim
+RUN . /etc/devcontainer-build.env \
+ && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION:?}" && mise reshim
 
 # Stops the Claude Code CLI (and its plugins) self-updating away from the pin
 # above.
@@ -261,9 +212,9 @@ ENV DISABLE_AUTOUPDATER=1
 # GORTEX_TELEMETRY is Gortex's highest-precedence control (above DO_NOT_TRACK,
 # above a saved CLI choice, above its off-by-default), so setting it here means
 # every container built from this image has telemetry off with nothing to
-# remember and nothing to configure. It is deliberately NOT a compose
-# `environment` entry — that would imply it is tunable per environment and would
-# silently do nothing for anyone running this image outside this compose file.
+# remember and nothing to configure. It is deliberately NOT in
+# "containerEnv" — that would imply it is tunable per environment and would
+# silently do nothing for anyone running this image without devcontainer.json.
 # postCreateCommand additionally runs `gortex telemetry off` (CLI-level,
 # belt-and-suspenders) so the on-disk state agrees with the env var.
 ENV GORTEX_TELEMETRY=0

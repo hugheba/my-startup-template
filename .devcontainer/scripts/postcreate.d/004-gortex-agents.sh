@@ -14,7 +14,7 @@
 #                   missing.
 #
 # postcreate rather than poststart: /home/vscode/.claude is the `claude-config`
-# named volume (see docker-compose.yml), so this survives a rebuild and
+# named volume (see devcontainer.json), so this survives a rebuild and
 # re-running it on every boot would be pure cost. The daemon and the index are
 # 001-gortex.sh's job in poststart, because those genuinely do not survive a
 # container stop/start.

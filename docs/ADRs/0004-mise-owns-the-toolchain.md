@@ -1,6 +1,6 @@
 # ADR-0004: mise owns the toolchain, from one version manifest
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0027](0027-dev-container-without-compose.md): The Dockerfile reads `.devcontainer/.env` itself, and the base image digest is in its `FROM` line.
 - **Date:** 2026-08-03
 
 ## Context

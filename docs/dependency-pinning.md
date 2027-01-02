@@ -26,11 +26,11 @@ Where the rule applies today:
 | devcontainer OS packages             | apt version pins in `.devcontainer/Dockerfile`             |
 | GitHub Actions `uses:` refs          | 40-char commit SHA + `pnpm verify:deps` gate               |
 | the gitleaks scanner image           | image digest (`@sha256:…`), not a tag                      |
-| Compose service images (sidecars)    | image digest + `pnpm verify:deps` gate — see below         |
+| images of the local services         | image digest + `pnpm verify:deps` gate — see below         |
 
-## Sidecar images
+## Images of the local services
 
-**A sidecar is a dependency.** The services in `.devcontainer/docker-compose.yml` — today Postgres
+**A service is a dependency.** The services in `.devcontainer/docker-compose.yml` — today Postgres
 and Adminer (see [Database](dev-container-services.md#database)) plus Homepage (see [Dev dashboard](dev-container-services.md#dev-dashboard)) — are
 pinned by **digest**, never by tag. A tag is
 mutable: `postgres:16` is a different filesystem this week than last, and the whole point of this

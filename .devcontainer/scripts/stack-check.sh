@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the running stack from inside the app container: the side services
+# Checks the running stack from inside the dev container: the side services
 # answer, and Docker works in here. CI runs it after `devcontainer up`; run it by
 # hand when a service looks unreachable:
 #
@@ -13,18 +13,18 @@ set -euo pipefail
 PROBE_IMAGE=hello-world@sha256:5e22040d441e5fb3aed38368acbe8486b575d7018df38dbdfbc7311fbb2ef3a9
 
 if grep -qE '^COMPOSE_PROFILES=.*postgres' "$(dirname "$0")/../.env"; then
-  echo "check: db:5432"
-  nc -zw5 db 5432
+  echo "check: PostgreSQL, localhost:5432"
+  nc -zw5 localhost 5432
 
-  echo "check: adminer:8080"
-  curl -fsS --retry 10 --retry-all-errors -o /dev/null http://adminer:8080/
+  echo "check: Adminer, localhost:8080"
+  curl -fsS --retry 10 --retry-all-errors -o /dev/null http://localhost:8080/
 else
-  echo "skip: db and adminer, the postgres profile is off"
+  echo "skip: PostgreSQL and Adminer, the postgres profile is off"
 fi
 
 # Not just `/`: Homepage answers there even when it could not read its config.
-echo "check: homepage:8081"
-curl -fsS --retry 10 --retry-all-errors http://homepage:8081/api/services | grep 'http://app:3000' >/dev/null
+echo "check: Homepage, localhost:8081"
+curl -fsS --retry 10 --retry-all-errors http://localhost:8081/api/services | grep 'http://host.docker.internal:3000' >/dev/null
 
 echo "check: docker run"
 docker run --rm "$PROBE_IMAGE" >/dev/null

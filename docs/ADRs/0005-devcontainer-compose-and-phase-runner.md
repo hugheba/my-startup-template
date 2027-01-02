@@ -1,6 +1,6 @@
 # ADR-0005: Dev container via Docker Compose, lifecycle via a phase runner
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-0027](0027-dev-container-without-compose.md): The dev container no longer uses Compose. The phase runner stays.
 - **Date:** 2026-08-03
 
 ## Context

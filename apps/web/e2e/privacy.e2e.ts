@@ -7,6 +7,8 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { CONSENT_VERSION, POLICY_VERSION } from '../lib/privacy-policy';
 
+import { watchPolicy } from './csp';
+
 /* The build under test has a made-up PostHog token and host (the test:e2e
  * script in package.json). The stub below answers for that host, so nothing
  * reaches a real service. */
@@ -128,8 +130,10 @@ const footer = (page: Page) => page.getByRole('contentinfo');
 
 test('without a choice, nothing is loaded, sent or stored', async ({ page }) => {
   const seen = await watchPostHog(page);
+  const reports = watchPolicy(page);
   await page.goto('/');
   await lookAround(page);
+  expect(reports).toEqual([]);
 
   await expect(banner(page)).toBeVisible();
   expect(seen).toEqual({ requests: [], bodies: [], libraryLoaded: false });
@@ -156,9 +160,11 @@ test('Reject and Accept look the same, and neither is selected', async ({ page }
 
 test('after Reject, nothing is loaded or sent, and only the choice is stored', async ({ page }) => {
   const seen = await watchPostHog(page);
+  const reports = watchPolicy(page);
   await page.goto('/');
   await banner(page).getByRole('button', { name: 'Reject' }).click();
   await lookAround(page);
+  expect(reports).toEqual([]);
 
   await expect(banner(page)).toBeHidden();
   await expect(footer(page)).toContainText('Analytics is off.');
@@ -178,9 +184,11 @@ test('after Reject, nothing is loaded or sent, and only the choice is stored', a
 
 test('after Accept, PostHog runs; off again stops it and deletes its data', async ({ page }) => {
   const seen = await watchPostHog(page);
+  const reports = watchPolicy(page);
   await page.goto('/');
   await banner(page).getByRole('button', { name: 'Accept' }).click();
   await lookAround(page);
+  expect(reports).toEqual([]);
 
   // Without these, the tests above would also pass if the stub never matched.
   expect(seen.libraryLoaded).toBe(true);
@@ -212,6 +220,7 @@ test('the not-found page and the error page have the policy link and the control
   page,
 }) => {
   await watchPostHog(page);
+  const reports = watchPolicy(page);
   const expectControls = async () => {
     await expect(footer(page).getByRole('link', { name: 'Privacy policy' })).toBeVisible();
     await footer(page).getByRole('button', { name: 'Turn off analytics' }).click();
@@ -245,6 +254,7 @@ test('the not-found page and the error page have the policy link and the control
   await footer(page).getByRole('link', { name: 'Privacy policy' }).click();
   await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
   await expectControls();
+  expect(reports).toEqual([]);
 });
 
 for (const where of ['this tab', 'another tab']) {

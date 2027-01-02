@@ -48,7 +48,7 @@ pnpm typecheck         # tsc --noEmit via turbo
 pnpm test              # unit + integration tests, without coverage
 pnpm test:unit         # unit tests + coverage limits
 pnpm test:integration
-pnpm test:e2e          # builds the app, then runs the browser tests
+pnpm test:e2e          # builds the app without and with PostHog, and runs the browser tests on each
 pnpm gen               # feature, component or route: see docs/app-structure.md
 pnpm verify            # all fast checks of CI, see above
 pnpm verify:generators # each generator in a copy, then every check (--quick: no browser)

@@ -101,6 +101,13 @@ export async function syncAnalytics(): Promise<void> {
       opt_out_persistence_by_default: true,
       // Batched events are still sent after an opt-out.
       request_batching: false,
+      // PostHog tries a failed request again later, also after an opt-out and a new opt-in,
+      // but never after a 4xx answer. The cost: a network failure loses the event.
+      // shortcut: an answer from 201 to 399 is still tried again, because PostHog does not
+      // report it here; look at this again if a proxy in front of PostHog gives such answers.
+      on_request_error: (response) => {
+        response.statusCode = 400;
+      },
       // A cookie for this host only, so that removePostHogStorage can delete it.
       cross_subdomain_cookie: false,
 
@@ -117,6 +124,9 @@ export async function syncAnalytics(): Promise<void> {
       // Error and console messages can repeat what a visitor typed.
       capture_exceptions: false,
       enable_recording_console_log: false,
+      // The settings of the PostHog project can load other scripts; only the recorder may.
+      prepare_external_dependency_script: (script) =>
+        /\/(lazy|posthog)-recorder\.js$/.test(new URL(script.src).pathname) ? script : null,
       // These ask the visitor for text.
       disable_surveys: true,
       disable_conversations: true,
@@ -137,14 +147,14 @@ export async function syncAnalytics(): Promise<void> {
           ...request,
           name: request.name?.replace(/[?#].*$/, ''),
         }),
+        // The function above sees the address of the page and of requests, not those in the page.
+        maskAttributeFn: withoutAddressParameters,
       },
     });
   } else if (!posthog.__loaded) {
     posthog.__loaded = true;
     // PostHog still has the deleted identifier in memory. A reset right after the
     // opt-out could send a request, so it waits until here.
-    // shortcut: an event that failed just before the opt-out can still follow a quick new
-    // Accept; needs a way to empty PostHog's retry queue.
     posthog.reset(true);
   }
   posthog.opt_in_capturing({ captureEventName: false });
@@ -158,6 +168,34 @@ function withoutUrlParameters(event: CaptureResult | null): CaptureResult | null
   event.properties = JSON.parse(json.replace(/(https?:\/\/[^\s"\\?#]*)[?#][^\s"\\]*/g, '$1'));
   return event;
 }
+
+/** The same for replay, which calls this for every attribute of every element. Even `#top` in a
+ *  link holds the full page address there: the recorder makes addresses absolute first. Other
+ *  attributes, such as `data-share`, arrive as they are written. */
+function withoutAddressParameters(name: string, value: string, element?: Element): string {
+  // `use` names an icon in the page by its fragment.
+  if (ADDRESS_ATTRIBUTE.test(name) && element?.localName !== 'use') {
+    return value.replace(/[?#].*$/s, '');
+  }
+  // A space ends each address here, and a quote or a bracket does not.
+  if (name.endsWith('srcset')) return value.replace(/[?#]\S*?(?=,?(?:\s|$))/g, '');
+  return (
+    WHOLE_ADDRESS.exec(value)?.[0] ??
+    value.replace(QUOTED_ADDRESS, '$1$2').replace(ADDRESS_IN_TEXT, '$1')
+  );
+}
+
+const ADDRESS_ATTRIBUTE = /(href|src|action)$|^(poster|cite|background|ping|data)$/;
+/** The value is one address: `https://…`, `//…`, `/…`, `../…`, `mailto:…` or `page?name=…`.
+ *  Matches the part to keep. Text such as "Is this right? #1" has a space first. */
+const WHOLE_ADDRESS =
+  /^\s*(?:(?:[a-z][a-z\d+.-]*:\/\/|(?:mailto|sms|tel):|\.{0,2}\/)[^\s?#]*(?=[?#]\S)|[^\s?#=&:"'(){}<>]*(?=\?[^\s=&]+=))/i;
+/** In quotes, for example in `url("…")` or JSON: the address ends at the same quote. */
+const QUOTED_ADDRESS =
+  /(["'])((?:[a-z][a-z\d+.-]*:\/\/|(?:mailto|sms|tel):|\.{0,2}\/)(?:(?!\1)[^\s?#"<>{}])*)[?#](?:\\.|(?!\1).)*/gis;
+/** In other text, for example `url(…)` in a style sheet: stop at a space, a quote or a bracket. */
+const ADDRESS_IN_TEXT =
+  /((?::\/\/|(?:^|[\s"'(,=])(?:(?:mailto|sms|tel):|\.{0,2}\/))[^\s"'()?#]*)[?#][^\s"'()]+/gi;
 
 /** Every name that PostHog stores starts with `ph_` or `__ph_`. */
 function removePostHogStorage() {

@@ -57,11 +57,13 @@ test('the browser reports nothing on the pages of the site', async ({ page }) =>
 
 test('no page can show the site in a frame', async ({ page }) => {
   await page.goto('/');
-  const refused = page.waitForEvent('console', (message) => /X-Frame-Options/.test(message.text()));
+  const refused = page.waitForEvent('console', (message) =>
+    message.text().includes("in a frame because it set 'X-Frame-Options' to 'deny'"),
+  );
   await page.evaluate(() => {
     const frame = document.createElement('iframe');
     frame.src = '/privacy';
     document.body.append(frame);
   });
-  expect((await refused).text()).toContain('/privacy');
+  await refused;
 });

@@ -12,7 +12,7 @@ scripts/dc.sh pnpm -F web exec vitest run lib/utils
 - The script starts the container if necessary, and then runs the command in the same folder. Output and exit code are those of the command. Exit code 125 means that the container did not start.
 - It needs Docker and the [Dev Container CLI](https://github.com/devcontainers/cli). Install the version that CI uses, `DEVCONTAINER_CLI_VERSION` in [`.devcontainer/.env`](../.devcontainer/.env): `npm install --global @devcontainers/cli@<version>`.
 - **Each worktree gets its own containers and volumes**, separate from those that VS Code starts. So two worktrees can run at the same time.
-- **The host ports are free ports from 33000, not the `PORT_BLOCK` ports.** `docker ps` shows them.
+- **The host ports are free ports from 33000, not the `PORT_BLOCK` ports.** `docker ps` shows them. The tiles of the [dashboard](dev-container-services.md#dev-dashboard) have no links in these containers, because the dashboard cannot know the ports.
 - The end-to-end tests need the browser one time in each new container: `scripts/dc.sh pnpm -F web exec playwright install --with-deps --only-shell chromium`.
 - **Before you delete a worktree, delete its containers**, because nothing else does. `docker ps -a` shows the name: `<folder>-<8 characters>-app-1`. Then run `docker compose -p <folder>-<8 characters> down`. With `-v` it also deletes the database.
 

@@ -194,6 +194,13 @@ describe('dc.sh', () => {
     assert.deepEqual([status, stdout, stderr], [7, 'a b||-e|$HOME|', 'problem\n']);
   });
 
+  it('turns off the dashboard links when the ports are a range', () => {
+    dc(['true']);
+    assert.ok(note('up.env').includes('DASHBOARD_LINK_KEY=no-link'));
+    dc(['true'], { DC_PORT_BLOCK: '331' });
+    assert.ok(!note('up.env').some((line) => line.startsWith('DASHBOARD_LINK_KEY=')));
+  });
+
   it('gives a secret to the command, but not to the start or to an argument', () => {
     const { stdout } = dc(['-e', 'TOKEN', 'sh', '-c', 'echo "$TOKEN ${OTHER-unset}"'], {
       TOKEN: 's3cret',

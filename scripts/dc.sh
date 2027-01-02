@@ -23,6 +23,8 @@ user_email="$(git config user.email || true)"
 COMPOSE_PROJECT_NAME="$(basename "$root")-$(printf %s "$root" | shasum | cut -c1-8)"
 # Not a block but the start of a range: Docker takes a free host port from it for each service.
 export COMPOSE_PROJECT_NAME PORT_BLOCK="${DC_PORT_BLOCK:-33000-340}"
+# The dashboard cannot know which port Docker takes, so its tiles get no link.
+case "$PORT_BLOCK" in *-*) export DASHBOARD_LINK_KEY=no-link ;; esac
 
 up=(env)
 # Two first starts of one worktree at the same time both fail. macOS has lockf; without it, no lock.

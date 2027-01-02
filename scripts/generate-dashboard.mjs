@@ -243,12 +243,13 @@ for (const entry of forwarded) {
   // easiest mistake here:
   //   href        opened by YOUR BROWSER, outside the container network.
   //               So it uses the published host port. Homepage fills in
-  //               {{HOMEPAGE_VAR_PORT_BLOCK}} when it reads the file.
+  //               {{HOMEPAGE_VAR_PORT_BLOCK}} when it reads the file. The key is
+  //               a variable too: scripts/dc.sh turns the links off with it.
   //   siteMonitor fetched by the HOMEPAGE CONTAINER, inside that network, where
   //               `localhost` means Homepage itself. It must use the service
   //               name resolved above.
   const link = browsable
-    ? `        href: ${scheme}://localhost:${hostPort}\n` +
+    ? `        '{{HOMEPAGE_VAR_LINK_KEY}}': ${scheme}://localhost:${hostPort}\n` +
       `        siteMonitor: ${scheme}://${service}:${port}\n`
     : '';
 

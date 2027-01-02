@@ -188,6 +188,9 @@ services:
       # Homepage replaces {{HOMEPAGE_VAR_*}} in its config files, so the tile
       # links follow PORT_BLOCK without a regeneration.
       HOMEPAGE_VAR_PORT_BLOCK: ${PORT_BLOCK:-200}
+      # The name of the link setting of a tile. scripts/dc.sh starts with a port
+      # range, so no link can be correct: it sets a name that Homepage ignores.
+      HOMEPAGE_VAR_LINK_KEY: ${DASHBOARD_LINK_KEY:-href}
       # Homepage refuses any request whose Host header it does not recognise,
       # rendering "Error: Host validation failed" instead of the dashboard. It
       # is a DNS-rebinding protection, and it is aimed at internet-exposed

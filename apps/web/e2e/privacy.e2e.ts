@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 import { CONSENT_VERSION, POLICY_VERSION } from '../lib/privacy-policy';
 
@@ -22,6 +22,7 @@ const SETTINGS = { sessionRecording: { endpoint: '/s/' }, autocapture_opt_out: f
 /** The same, with everything on that somebody can turn on there. */
 const EVERYTHING_ON = {
   ...SETTINGS,
+  siteApps: [{ id: 1, url: '/site_app/1/e2e/' }],
   sessionRecording: {
     endpoint: '/s/',
     consoleLogRecordingEnabled: true,
@@ -381,8 +382,7 @@ test('the settings of the PostHog project cannot turn on more than the code allo
   await passTime(page);
 
   const paths = seen.requests.map((url) => new URL(url).pathname.replace(/^\/static\/.*\//, ''));
-  // logs.js loads, but nothing that it collects may leave.
-  const allowed = ['/array/phc_e2e/config', '/e/', '/s/', 'lazy-recorder.js', 'logs.js'];
+  const allowed = ['/array/phc_e2e/config', '/e/', '/s/', 'lazy-recorder.js'];
   expect(paths.filter((path) => !allowed.includes(path))).toEqual([]);
   const sent = seen.bodies.join();
   const events = [...sent.matchAll(/"event":"([^"]+)"/g)].map(([, name]) => name ?? '');
@@ -425,4 +425,159 @@ test('no personal data leaves in addresses, titles, link texts or replay', async
   expect(bodies(true)).not.toMatch(/secret-(name|message|option|note|query|hash)/);
   expect(bodies(false)).toContain('$autocapture');
   expect(bodies(false)).not.toContain('secret');
+});
+
+test('no address in a recording has a query or a fragment', async ({ page }) => {
+  const seen = await watchPostHog(page, EVERYTHING_ON);
+  const replay = () => seen.bodies.filter((body) => body.includes('"$snapshot"')).join();
+  const events = () => seen.bodies.filter((body) => !body.includes('"$snapshot"')).join();
+  const address = (path: string, name: string) =>
+    `${path}?email=marker-${name}-query@example.com#marker-${name}-hash`;
+  // In the page before the first snapshot, and added while it records.
+  const addAddresses = (when: string) =>
+    page.evaluate(
+      ([html]) => document.getElementById('content')?.insertAdjacentHTML('beforeend', html),
+      [
+        `<p>shown-${when}</p>
+        <a href="${address('/privacy', `${when}-link`)}">Link ${when}</a>
+        <a href="?email=marker-${when}-bare-query">x</a><a href="#marker-${when}-bare-hash">x</a>
+        <form action="${address('/privacy', `${when}-action`)}">
+          <button type="button" formaction="${address('search', `${when}-formaction`)}">x</button>
+        </form>
+        <img alt="" src="${address('/a.png', `${when}-src`)}"
+          srcset="${address('/b.png', `${when}-srcset`)} 1x">
+        <iframe title="x" src="${address('https://frame.invalid/', `${when}-frame`)}"></iframe>
+        <p style="background: url('${address('https://image.invalid/a.png', `${when}-style`)}')"
+          data-share="${address('https://share.invalid/', `${when}-data`)}"></p>
+        <p data-share="${address('/relative-share', `${when}-relative`)}"></p>
+        <p data-share="${address('//protocol.invalid/', `${when}-protocol`)}"></p>
+        <p data-share="${address('HTTPS://upper.invalid/', `${when}-upper`)}"></p>
+        <p data-share="${address('mailto:team@example.com', `${when}-mail`)}"></p>
+        <a href="${address('mailto:team@example.com', `${when}-mail-link`)}">x</a>
+        <p style="background: url('${address('//style.invalid/a.png', `${when}-protocol-style`)}')"
+          title="Is this right? #1 ${when}"></p>
+        <svg><use href="#icon-${when}"></use></svg>`,
+      ] as const,
+    );
+
+  await page.goto(address('/', 'first'));
+  await addAddresses('before');
+  await banner(page).getByRole('button', { name: 'Accept' }).click();
+  await waitForReplay(page, seen.bodies);
+  await addAddresses('during');
+  await page.evaluate(() =>
+    document.querySelector('a')?.setAttribute('href', '/privacy?email=marker-changed'),
+  );
+
+  // Navigation inside the app, as a Next.js link does it.
+  await page.evaluate(
+    (url) =>
+      (window as unknown as { next: { router: { push(url: string): void } } }).next.router.push(
+        url,
+      ),
+    address('/privacy', 'inside'),
+  );
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
+  await addAddresses('second');
+  await page.getByRole('link', { name: 'Link second' }).click();
+  await page.waitForURL(/marker-second-link-query/);
+  await page.waitForLoadState();
+  await expect
+    .poll(() => seen.requests.filter((url) => url.includes('recorder.js')).length)
+    .toBe(2);
+  await addAddresses('last');
+  // PostHog sends a recording a few seconds after the last change.
+  await expect(async () => {
+    await page.locator('#content').click({ position: { x: 3, y: 3 } });
+    expect(replay()).toContain('shown-last');
+  }).toPass();
+
+  // The recording has the elements, the page views and the paths, so the check below means something.
+  for (const part of [
+    'shown-before',
+    'shown-during',
+    'shown-second',
+    '/privacy',
+    '/a.png',
+    '/b.png',
+    'frame.invalid',
+    'image.invalid',
+    'share.invalid',
+    '/relative-share',
+    '//protocol.invalid/',
+    'HTTPS://upper.invalid/',
+    'mailto:team@example.com',
+    '//style.invalid/a.png',
+    'Is this right? #1 before',
+    '#icon-before',
+    '$pageview',
+  ]) {
+    expect(replay()).toContain(part);
+  }
+  expect(events()).toContain('$pageview');
+  const markers = (text: string) => [...new Set(text.match(/marker-[a-z-]+/g))].sort();
+  expect(markers(events())).toEqual([]);
+  expect(markers(replay())).toEqual([]);
+  expect(seen.requests.join()).not.toContain('marker-');
+});
+
+for (const failure of ['a server error', 'no answer']) {
+  test(`after ${failure}, off and a quick new Accept, the old event stays away`, async ({
+    page,
+  }) => {
+    const seen = await watchPostHog(page);
+    const identifiers = (body: string) =>
+      [...body.matchAll(/"uuid":"([^"]+)"/g)].map(([, uuid]) => uuid ?? '');
+    await page.goto('/');
+    await banner(page).getByRole('button', { name: 'Accept' }).click();
+    await waitForReplay(page, seen.bodies);
+
+    const failed: string[] = [];
+    const fail = (route: Route) => {
+      failed.push(...identifiers(unpack(route.request().postDataBuffer() ?? Buffer.from('{}'))));
+      return failure === 'no answer'
+        ? route.abort()
+        : route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' } });
+    };
+    await page.route(/posthog\.invalid\/[es]\//, fail);
+    await page.getByRole('button', { name: 'Primary' }).click();
+    await expect.poll(() => failed.length).toBeGreaterThan(0);
+    await footer(page).getByRole('button', { name: 'Turn off analytics' }).click();
+    await footer(page).getByRole('button', { name: 'Change analytics choice' }).click();
+    // What was already on its way.
+    await page.waitForTimeout(500);
+    await page.unroute(/posthog\.invalid\/[es]\//, fail);
+    seen.bodies.length = 0;
+    await banner(page).getByRole('button', { name: 'Accept' }).click();
+
+    // Longer than the first waits before a retry.
+    await passTime(page);
+    await page.getByRole('button', { name: 'Primary' }).click();
+    // A new event arrives, so an old one could have arrived too.
+    await expect.poll(() => seen.bodies.join()).toContain('$autocapture');
+    const arrived = seen.bodies.flatMap(identifiers);
+    expect(arrived.filter((uuid) => failed.includes(uuid))).toEqual([]);
+  });
+}
+
+test('the PostHog project can choose the recorder, but no other script', async ({ page }) => {
+  const settings = (script: string) => ({
+    ...SETTINGS,
+    sessionRecording: { ...SETTINGS.sessionRecording, scriptConfig: { script } },
+  });
+  const seen = await watchPostHog(page, settings('posthog-recorder'));
+  await page.goto('/');
+  await banner(page).getByRole('button', { name: 'Accept' }).click();
+  await waitForReplay(page, seen.bodies);
+  expect(seen.requests.join()).toContain('/posthog-recorder.js');
+
+  const other = await page.context().newPage();
+  const seenThere = await watchPostHog(other, settings('surveys'));
+  // PostHog keeps the last settings, so the first visit can still use the old ones.
+  for (let visit = 0; visit < 2; visit++) {
+    await other.goto('/');
+    await expect.poll(() => seenThere.bodies.join()).toContain('$pageview');
+    await other.waitForTimeout(1000);
+  }
+  expect(seenThere.requests.filter((url) => url.includes('/surveys.js'))).toEqual([]);
 });

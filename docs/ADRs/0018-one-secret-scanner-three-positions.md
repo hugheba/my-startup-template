@@ -1,6 +1,6 @@
 # ADR-0018: One secret scanner, three positions
 
-- **Status:** Accepted — supersedes [0010](0010-layered-secret-scanning.md)
+- **Status:** Accepted — supersedes [0010](0010-layered-secret-scanning.md), amended by [ADR-0028](0028-the-hook-hides-the-secret-too.md)
 - **Date:** 2026-08-03
 
 ## Context

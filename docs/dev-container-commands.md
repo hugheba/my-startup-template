@@ -42,6 +42,7 @@ Do not use `remoteEnv`, `containerEnv` or `devcontainer exec --remote-env` for a
 | nothing: a new worktree     | The container starts for the first time, and the jobs run in it. This can take many minutes, so run `pnpm install` first. | The commit stops.                                 |
 
 - **When the jobs cannot run, the commit stops.** Run `pnpm install`, or start Docker.
+- **Run `pnpm install` one time after you get a new version of `lefthook.yml`.** Options such as `assert_lefthook_installed` are in the installed hook file, so an old hook file does not have them.
 - **Do not set `LEFTHOOK_BIN`.** It wins over `scripts/lefthook.sh`, and a wrong program there skips all checks.
 - **Commit on your machine if you sign your commits.** With `dc.sh` the container does not have your key, so a commit there is not signed, or it stops if the repository asks for a signature.
 - **`git rebase --continue` does not run the jobs after you solve a conflict.** Git does this with each hook program. Look at your solution yourself; the secret scan in CI also checks these commits.

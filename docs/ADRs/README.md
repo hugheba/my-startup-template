@@ -38,6 +38,7 @@ Records are **immutable once accepted**. A decision that changes gets a new reco
 | [0023](0023-three-test-levels-and-coverage-limits.md)  | Three test levels, and coverage limits that only go up         | Accepted — amends **0016** |
 | [0024](0024-app-structure-rules-and-generators.md)     | Structure of the app, as lint rules and generators             | Accepted                   |
 | [0025](0025-one-verify-command-short-agents-md.md)     | One verify command, a stop hook and a short `AGENTS.md`        | Accepted — amends **0015** |
+| [0028](0028-the-hook-hides-the-secret-too.md)          | The pre-commit hook hides the secret too                       | Accepted — amends **0018** |
 
 ## Adding a record
 

@@ -17,6 +17,10 @@
 # Do not set LEFTHOOK_BIN: it wins over this line. See docs/dev-container-commands.md.
 lefthook: scripts/lefthook.sh
 
+# With the line above, a commit already stops when Lefthook is missing. This option is for hooks
+# without that line: there the default is a message, and then the commit passes with no check.
+assert_lefthook_installed: true
+
 pre-commit:
   jobs:
     - name: eslint
@@ -41,9 +45,12 @@ pre-commit:
     # "leaks found: 1" and nothing else — no file, no line, no rule. With it you
     # get the Fingerprint, which is the string `.gitleaksignore` takes.
     #
-    # Unlike CI this does NOT pass --redact. A finding here is in your own
-    # working tree on your own terminal, and seeing which string tripped is the
-    # whole point; CI redacts because its logs are public on a public repo.
+    # `--redact`, like CI: AI agents and their logs read this output, so it must
+    # not repeat the secret. File, line and rule still show; open the line to see
+    # the value.
+    #
+    # `--no-color` is part of this: with colours, `-v` also prints 20 characters
+    # on each side of a finding, and a second secret on the same line can show.
     #
     # `mise exec --`, not a bare `gitleaks`, because a git hook inherits the
     # shell you typed `git commit` in — and mise is not necessarily activated
@@ -53,7 +60,7 @@ pre-commit:
     # this job exists to prevent, in its quietest form. `mise exec` resolves the
     # pinned version whether or not the shell was set up.
     - name: gitleaks
-      run: mise exec -- gitleaks git --staged --no-banner -v
+      run: mise exec -- gitleaks git --staged --no-banner -v --redact --no-color
 
 commit-msg:
   jobs:

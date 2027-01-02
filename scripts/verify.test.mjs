@@ -7,10 +7,11 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -89,6 +90,7 @@ describe('the list of checks', () => {
 
 describe('the command and the hook', () => {
   let project;
+  let path;
   const write = (file, text) => writeFileSync(join(project, file), text);
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: project });
@@ -96,6 +98,10 @@ describe('the command and the hook', () => {
     const { status, stdout, stderr } = spawnSync('node', [`scripts/${file}`], {
       cwd: project,
       encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: join(project, 'node_modules/bin') + delimiter + path,
+      },
       input: JSON.stringify(input),
       timeout: 20_000,
     });
@@ -152,6 +158,7 @@ describe('the command and the hook', () => {
   // A project with one check. It fails while code.txt has "bad", and it counts its runs.
   beforeEach(() => {
     project = mkdtempSync(join(tmpdir(), 'verify-test-'));
+    path = process.env.PATH;
     for (const folder of ['scripts', '.github/workflows', 'node_modules/.pnpm']) {
       mkdirSync(join(project, folder), { recursive: true });
     }
@@ -310,7 +317,7 @@ describe('the command and the hook', () => {
 
     const second = hook('Stop', { stop_hook_active: true });
     assert.equal(second.decision, undefined);
-    assert.match(second.systemMessage, /still fail[^]*code\.txt is bad/);
+    assert.match(second.systemMessage, /did not pass[^]*code\.txt is bad/);
 
     write('code.txt', 'good again');
     assert.equal(hook('Stop', { stop_hook_active: true }), undefined);
@@ -341,10 +348,91 @@ describe('the command and the hook', () => {
   it('says what to do when the dependencies are missing or old', () => {
     write('code.txt', 'changed');
     write('node_modules/.pnpm/lock.yaml', 'old');
-    assert.match(hook('Stop').reason, /do not match pnpm-lock\.yaml\. Run: pnpm install/);
+    assert.match(
+      hook('Stop').reason,
+      /do not match pnpm-lock\.yaml\. Run: pnpm install.* mise trust/,
+    );
     rmSync(join(project, 'node_modules'), { recursive: true });
-    assert.match(hook('Stop').reason, /are not installed\. Run: pnpm install/);
+    assert.match(hook('Stop').reason, /are not installed\. Run: pnpm install.* mise trust/);
     assert.equal(runs(), 0);
+  });
+
+  it('sends the agent back one time in a session for a problem of the computer', () => {
+    write('code.txt', 'bad');
+    write('node_modules/.pnpm/lock.yaml', 'old');
+    assert.match(hook('Stop').reason, /do not match[^]*If you cannot, say so/);
+    hook('Stop', { stop_hook_active: true });
+
+    // A later turn with other files: only the person gets a message.
+    write('code.txt', 'bad in a different way');
+    const later = hook('Stop');
+    assert.equal(later.decision, undefined);
+    assert.match(later.systemMessage, /did not pass[^]*do not match/);
+    assert.equal(hook('Stop'), undefined);
+
+    // After a repair, a fault in the code sends the agent back, and the same problem counts as new.
+    write('node_modules/.pnpm/lock.yaml', 'lock');
+    assert.match(hook('Stop').reason, /code\.txt is bad/);
+    write('code.txt', 'bad again');
+    write('node_modules/.pnpm/lock.yaml', 'old');
+    assert.match(hook('Stop').reason, /do not match/);
+  });
+
+  it('remembers each problem of the computer until the checks can start', () => {
+    const installed = 'node_modules/.pnpm/lock.yaml';
+    const stop = (code) => {
+      write('code.txt', code);
+      return hook('Stop');
+    };
+    rmSync(join(project, installed));
+    assert.match(stop('1').reason, /not installed/);
+    write(installed, 'old');
+    assert.match(stop('2').reason, /do not match/);
+    rmSync(join(project, installed));
+    assert.match(stop('3').systemMessage, /not installed/);
+    write(installed, 'old');
+    assert.match(stop('4').systemMessage, /do not match/);
+
+    // The checks pass outside the hook, so the hook has nothing to run. The problems are new again.
+    write(installed, 'lock');
+    assert.equal(node('verify.mjs').status, 0);
+    assert.equal(hook('Stop'), undefined);
+    write(installed, 'old');
+    assert.match(stop('5').reason, /do not match/);
+  });
+
+  it('says that pnpm is missing, one time in a session', () => {
+    mkdirSync(join(project, 'node_modules/bin'));
+    symlinkSync(process.execPath, join(project, 'node_modules/bin/node'));
+    path = '/usr/bin:/bin';
+    useChecks('pnpm --version');
+    assert.match(hook('Stop').reason, /pnpm is not in PATH[^]*If you cannot, say so/);
+    write('code.txt', 'changed');
+    assert.match(hook('Stop').systemMessage, /pnpm is not in PATH/);
+
+    // With pnpm again, a check that fails sends the agent back in each turn.
+    path = process.env.PATH;
+    useChecks('node check.mjs');
+    for (const code of ['bad', 'bad in a different way']) {
+      write('code.txt', code);
+      assert.match(hook('Stop').reason, /code\.txt is bad/);
+    }
+  });
+
+  it('runs the checks with the Node that mise has, when it starts with a different version', () => {
+    write('.nvmrc', '1.2.3');
+    for (const folder of ['bin', 'pinned/bin']) {
+      mkdirSync(join(project, 'node_modules', folder), { recursive: true });
+    }
+    const program = (file, line) =>
+      writeFileSync(join(project, 'node_modules', file), `#!/bin/sh\n${line}\n`, { mode: 0o755 });
+    program('bin/mise', `[ "$*" = "where node@1.2.3" ] && echo "${project}/node_modules/pinned"`);
+    program('pinned/bin/node', `echo pinned; exec "${process.execPath}" "$@"`);
+    write('code.txt', 'bad');
+    assert.match(hook('Stop').reason, /FAIL {2}node check\.mjs\npinned\n[^]*code\.txt is bad/);
+    write('code.txt', 'good again');
+    assert.equal(hook('Stop'), undefined);
+    assert.equal(runs(), 2);
   });
 
   it('says that the Node version is wrong', () => {

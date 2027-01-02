@@ -11,7 +11,7 @@ To check a change, an agent had to know ten commands and read all of their outpu
 
 **`pnpm verify` runs the fast checks of CI and prints only failures.** `ci.yml` is the list: the command reads it. A second list would become different, and a check that compares two lists is more code than a check that reads one. The result is that each fast step in `ci.yml` is one plain command.
 
-**A Claude Code stop hook runs it.** The hook sends the agent back one time after a failure, and never two times in a row. Without that limit, an agent that cannot correct a problem would continue without end. The hook compares the files with the start of the session, so a question about the code costs no checks.
+**A Claude Code stop hook runs it.** The hook sends the agent back one time after a failure, and never two times in a row. Without that limit, an agent that cannot correct a problem would continue without end. A problem of the computer, for example missing packages, sends it back one time in a session. The hook compares the files with the start of the session, so a question about the code costs no checks.
 
 **`AGENTS.md` is short: commands, rules that no check can find, and links.** The details moved to `docs/` with no change in the text. ADR-0015 said that every rule belongs in `AGENTS.md`. Now it says where the rule is. There is still one source for all tools, and there are still no files for one tool or one folder.
 
